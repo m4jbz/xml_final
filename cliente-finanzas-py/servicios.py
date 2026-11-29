@@ -7,6 +7,7 @@ construye el proxy a partir del WSDL que recibe, incluida la dirección de <soap
 
 import json
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -20,8 +21,18 @@ from zeep.transports import Transport
 RAIZ = Path(__file__).resolve().parent
 
 
+def _ruta_config():
+    # Empaquetado con PyInstaller, __file__ apunta a la carpeta temporal de extracción. Un config.json
+    # junto al .exe tiene prioridad, para poder cambiar la URL del catálogo sin recompilar.
+    if getattr(sys, "frozen", False):
+        externo = Path(sys.executable).resolve().parent / "config.json"
+        if externo.is_file():
+            return externo
+    return RAIZ / "config.json"
+
+
 def cargar_config():
-    with open(RAIZ / "config.json", encoding="utf-8") as f:
+    with open(_ruta_config(), encoding="utf-8") as f:
         config = json.load(f)
     config["catalogoWsdl"] = os.environ.get("TECNM_CATALOGO_WSDL", config["catalogoWsdl"])
     return config

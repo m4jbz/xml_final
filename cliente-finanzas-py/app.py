@@ -1,5 +1,6 @@
 """Cliente de escritorio del departamento de Finanzas: genera comprobantes de reinscripción."""
 
+import sys
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -8,7 +9,7 @@ import requests
 from servicios import ClienteFinanzas, ErrorServicio, cargar_config
 
 COLOR_ESTATUS = {"Autorizado": "#1f6f43", "No autorizado": "#9b1c1c", "En Proceso": "#a86300"}
-MONO = ("DejaVu Sans Mono", 9)
+MONO = ("Consolas", 9) if sys.platform == "win32" else ("DejaVu Sans Mono", 9)
 
 
 def moneda(valor):

@@ -21,7 +21,8 @@ import mx.tecnm.catalogo.modelo.PaginasAmarillas;
 import mx.tecnm.catalogo.modelo.PaginasBlancas;
 import mx.tecnm.catalogo.modelo.ServicioRegistrado;
 
-/** Consultas sobre el esquema uddi. El pool lo define Tomcat en conf/Catalina/localhost/servicio-catalogo.xml. */
+
+/** Consultas sobre el esquema uddi, el pool lo define Tomcat en conf/Catalina/localhost/servicio-catalogo.xml. */
 public final class RepositorioCatalogo {
 
     private static volatile DataSource fuente;
