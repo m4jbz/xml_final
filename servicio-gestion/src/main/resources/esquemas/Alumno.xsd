@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns="http://tecnm.mx/esquemas/alumno"
+           targetNamespace="http://tecnm.mx/esquemas/alumno"
+           elementFormDefault="qualified">
+
+    <xs:element name="Alumno" type="TipoAlumno"/>
+
+    <xs:complexType name="TipoAlumno">
+        <xs:sequence>
+            <xs:element name="NumeroControl"   type="TipoNumeroControl"/>
+            <xs:element name="ApellidoPaterno" type="TipoNombrePropio"/>
+            <xs:element name="ApellidoMaterno" type="TipoNombrePropio" minOccurs="0"/>
+            <xs:element name="Nombre"          type="TipoNombrePropio"/>
+            <xs:element name="Domicilio"       type="TipoDomicilio"/>
+            <xs:element name="Telefono"        type="TipoTelefono"/>
+            <xs:element name="Carrera"         type="TipoCarrera"/>
+            <xs:element name="Semestre"        type="TipoSemestre"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <!-- Año de ingreso (2 dígitos), clave del plantel 67 y consecutivo de 4 dígitos: 22670101 -->
+    <xs:simpleType name="TipoNumeroControl">
+        <xs:restriction base="xs:token">
+            <xs:pattern value="[0-9]{2}67[0-9]{4}"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="TipoNombrePropio">
+        <xs:restriction base="xs:token">
+            <xs:minLength value="1"/>
+            <xs:maxLength value="60"/>
+            <xs:pattern value="[\p{L}][\p{L} .']*"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="TipoDomicilio">
+        <xs:restriction base="xs:token">
+            <xs:minLength value="5"/>
+            <xs:maxLength value="200"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="TipoTelefono">
+        <xs:restriction base="xs:token">
+            <xs:pattern value="[0-9]{10}"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="TipoCarrera">
+        <xs:restriction base="xs:token">
+            <xs:enumeration value="ISC"/>
+            <xs:enumeration value="IGE"/>
+            <xs:enumeration value="IIND"/>
+            <xs:enumeration value="ITIC"/>
+            <xs:enumeration value="CP"/>
+            <xs:enumeration value="LA"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="TipoSemestre">
+        <xs:restriction base="xs:int">
+            <xs:minInclusive value="1"/>
+            <xs:maxInclusive value="12"/>
+        </xs:restriction>
+    </xs:simpleType>
+</xs:schema>

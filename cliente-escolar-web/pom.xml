@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>mx.tecnm</groupId>
+        <artifactId>plataforma-servicios-web</artifactId>
+        <version>1.0</version>
+    </parent>
+
+    <!-- Solo archivos estáticos (HTML, CSS y JS); se empaqueta como WAR para servirlo desde Tomcat. -->
+    <artifactId>cliente-escolar-web</artifactId>
+    <packaging>war</packaging>
+    <name>Cliente Servicios Escolares (web)</name>
+
+    <build>
+        <finalName>cliente-escolar</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-war-plugin</artifactId>
+                <configuration>
+                    <failOnMissingWebXml>false</failOnMissingWebXml>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

@@ -1,0 +1,16 @@
+# Compilación de Maven (clases, WAR, reportes de pruebas)
+target/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Configuración de IntelliJ IDEA
+.idea/
+*.iml
+
+*.pdf
+*.typ
+
+assets/

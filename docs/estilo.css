@@ -1,0 +1,197 @@
+/* Estilo basado en la wiki de Arch Linux, en modo oscuro. */
+
+:root {
+    --fondo: #121212;
+    --papel: #1a1a1a;
+    --barra: #222;
+    --borde: #2e2e2e;
+    --texto: #d0d0d0;
+    --tenue: #8f8f8f;
+    --titulo: #e4e4e4;
+    --enlace: #4ea6dc;
+    --enlace-visto: #8f8fd8;
+    --arch: #1793d1;
+    --codigo-fondo: #161b1f;
+    --codigo-borde: #34495a;
+    --tabla-cabeza: #242a2f;
+    --nota: #1793d1;
+    --aviso: #c9a227;
+    --error: #c8524e;
+    --bien: #4f9a5a;
+}
+
+* { box-sizing: border-box; }
+
+html { background: var(--fondo); }
+
+body {
+    margin: 0;
+    background: var(--fondo);
+    color: var(--texto);
+    font: 15px/1.6 "DejaVu Sans", "Bitstream Vera Sans", Verdana, sans-serif;
+}
+
+a { color: var(--enlace); text-decoration: none; }
+a:visited { color: var(--enlace-visto); }
+a:hover { text-decoration: underline; }
+
+/* Barra superior, como #archnavbar */
+#barra {
+    background: var(--barra);
+    border-bottom: 2px solid var(--arch);
+    padding: 10px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 24px;
+}
+#barra .nombre {
+    color: #fff;
+    font-size: 20px;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+}
+#barra .nombre span { color: var(--arch); }
+#barra nav { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; }
+#barra nav a { color: #bbb; }
+#barra nav a:hover { color: #fff; text-decoration: none; }
+
+/* Contenedor principal, como #content de la wiki */
+#contenido {
+    max-width: 1080px;
+    margin: 20px auto 40px;
+    padding: 20px 32px 32px;
+    background: var(--papel);
+    border: 1px solid var(--borde);
+}
+
+h1, h2, h3, h4 {
+    color: var(--titulo);
+    font-weight: normal;
+    line-height: 1.3;
+}
+h1 {
+    font-size: 28px;
+    margin: 0 0 4px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--borde);
+}
+h2 {
+    font-size: 22px;
+    margin: 36px 0 12px;
+    padding-bottom: 3px;
+    border-bottom: 1px solid var(--borde);
+}
+h3 { font-size: 17px; font-weight: bold; margin: 26px 0 8px; }
+h4 { font-size: 15px; font-weight: bold; margin: 20px 0 6px; }
+
+.subtitulo { color: var(--tenue); font-size: 13px; margin: 0 0 18px; }
+
+p { margin: 8px 0 12px; }
+ul, ol { padding-left: 26px; }
+li { margin: 3px 0; }
+dt { font-weight: bold; color: var(--titulo); margin-top: 10px; }
+dd { margin: 2px 0 8px 24px; }
+
+/* Índice, como #toc de MediaWiki */
+#indice {
+    display: inline-block;
+    min-width: 320px;
+    background: #1e1e1e;
+    border: 1px solid var(--borde);
+    padding: 8px 18px 10px 14px;
+    margin: 8px 0 16px;
+    font-size: 14px;
+}
+#indice .titulo-indice { font-weight: bold; text-align: center; margin-bottom: 4px; color: var(--titulo); }
+#indice ol { margin: 0; padding-left: 20px; }
+#indice ol ol { padding-left: 22px; }
+#indice li { margin: 1px 0; }
+
+/* Código */
+code, pre, kbd {
+    font-family: "DejaVu Sans Mono", "Bitstream Vera Sans Mono", monospace;
+    font-size: 13px;
+}
+code {
+    background: var(--codigo-fondo);
+    padding: 1px 4px;
+    border: 1px solid #262e34;
+    color: #e0e0e0;
+}
+pre {
+    background: var(--codigo-fondo);
+    border: 1px dashed var(--codigo-borde);
+    padding: 10px 12px;
+    overflow-x: auto;
+    line-height: 1.45;
+    margin: 10px 0 14px;
+    color: #dcdcdc;
+}
+pre code { background: none; border: 0; padding: 0; }
+kbd {
+    border: 1px solid #444;
+    border-radius: 2px;
+    padding: 0 4px;
+    background: #232323;
+}
+
+/* Tablas, como .wikitable */
+table {
+    border-collapse: collapse;
+    margin: 10px 0 16px;
+    font-size: 14px;
+    max-width: 100%;
+}
+.tabla-ancha { overflow-x: auto; }
+th, td {
+    border: 1px solid #3a3a3a;
+    padding: 5px 9px;
+    vertical-align: top;
+    text-align: left;
+}
+th { background: var(--tabla-cabeza); color: var(--titulo); }
+td.num { text-align: right; }
+
+/* Cajas de nota, como las plantillas Note, Warning y Tip */
+.nota, .aviso, .consejo {
+    margin: 12px 0 16px;
+    padding: 8px 12px;
+    border: 1px solid var(--borde);
+    border-left: 4px solid var(--nota);
+    background: #1d2226;
+}
+.aviso { border-left-color: var(--aviso); background: #23211a; }
+.consejo { border-left-color: var(--bien); background: #1b231c; }
+.nota > b:first-child, .aviso > b:first-child, .consejo > b:first-child { color: var(--titulo); }
+
+/* Diagrama */
+figure { margin: 14px 0 18px; }
+figcaption { color: var(--tenue); font-size: 13px; margin-top: 6px; }
+svg.diagrama { width: 100%; height: auto; max-width: 980px; display: block; }
+svg.diagrama .caja { fill: #1f262b; stroke: #4a6273; stroke-width: 1.2; }
+svg.diagrama .caja-bd { fill: #232019; stroke: #7a6a3a; stroke-width: 1.2; }
+svg.diagrama .grupo { fill: none; stroke: #3a3a3a; stroke-dasharray: 5 4; }
+svg.diagrama text { fill: #d8d8d8; font: 13px "DejaVu Sans", sans-serif; }
+svg.diagrama text.chico { fill: #9a9a9a; font-size: 11px; }
+svg.diagrama text.paso { fill: var(--arch); font-weight: bold; font-size: 12px; }
+svg.diagrama .flecha { stroke: #8fb6cc; stroke-width: 1.3; fill: none; marker-end: url(#punta); }
+svg.diagrama .flecha-bd { stroke: #b8a46a; stroke-width: 1.3; fill: none; marker-end: url(#punta-bd); }
+
+.ok { color: var(--bien); }
+.no { color: var(--error); }
+.pendiente { color: var(--aviso); }
+
+#pie {
+    max-width: 1080px;
+    margin: 0 auto 30px;
+    padding: 0 32px;
+    color: var(--tenue);
+    font-size: 12px;
+}
+
+@media (max-width: 700px) {
+    #contenido { margin: 0; padding: 14px 16px 24px; border-left: 0; border-right: 0; }
+    #indice { min-width: 0; display: block; }
+    #pie { padding: 0 16px; }
+}

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Servicios Escolares · TecNM</title>
+  <link rel="stylesheet" href="css/estilos.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header class="barra">
+  <div>
+    <h1>Servicios Escolares</h1>
+    <p class="sub">Cliente web de ServicioGestionTecNM · TecNM campus Iguala</p>
+  </div>
+  <div class="sesion" id="estado-sesion">Sin sesión</div>
+</header>
+
+<section class="enlace" aria-label="Descubrimiento del servicio">
+  <dl>
+    <div><dt>Catálogo UDDI</dt><dd id="enl-catalogo">…</dd></div>
+    <div><dt>Categoría buscada</dt><dd id="enl-categoria">…</dd></div>
+    <div><dt>WSDL vigente</dt><dd id="enl-wsdl">…</dd></div>
+    <div><dt>Endpoint (soap:address)</dt><dd id="enl-endpoint">…</dd></div>
+    <div><dt>Versión</dt><dd id="enl-version">…</dd></div>
+  </dl>
+  <button id="btn-redescubrir" type="button">Redescubrir</button>
+</section>
+
+<nav class="pestanas" role="tablist">
+  <button role="tab" data-panel="panel-sesion" aria-selected="true">Sesión</button>
+  <button role="tab" data-panel="panel-registro">Registrar alumno</button>
+  <button role="tab" data-panel="panel-historial">Historial académico</button>
+  <button role="tab" data-panel="panel-catalogo">Catálogo UDDI</button>
+</nav>
+
+<main>
+  <section id="panel-sesion" class="panel" role="tabpanel">
+    <h2>AutenticarOperacion</h2>
+    <form id="form-sesion" class="rejilla">
+      <label>Usuario <input name="usuario" value="escolares" required autocomplete="username"></label>
+      <label>Clave <input name="clave" type="password" required autocomplete="current-password"></label>
+      <div class="acciones"><button type="submit">Obtener token</button></div>
+    </form>
+    <h3>Encabezado SOAP en las siguientes peticiones</h3>
+    <fieldset class="opciones" id="modo-encabezado">
+      <label><input type="radio" name="modo" value="valido" checked> Token obtenido</label>
+      <label><input type="radio" name="modo" value="ausente"> Sin encabezado</label>
+      <label><input type="radio" name="modo" value="invalido"> Token alterado</label>
+    </fieldset>
+    <p class="nota">Las dos últimas opciones existen para demostrar el rechazo con <code>soap:Fault</code>.</p>
+    <div id="res-sesion" class="resultado" hidden></div>
+  </section>
+
+  <section id="panel-registro" class="panel" role="tabpanel" hidden>
+    <h2>RegistrarAlumnoYValidarXML</h2>
+    <form id="form-alumno" class="rejilla">
+      <label>Número de control <input name="NumeroControl" placeholder="25670450"></label>
+      <label>Apellido paterno <input name="ApellidoPaterno"></label>
+      <label>Apellido materno <input name="ApellidoMaterno"></label>
+      <label>Nombre <input name="Nombre"></label>
+      <label class="ancho">Domicilio <input name="Domicilio"></label>
+      <label>Teléfono <input name="Telefono" placeholder="10 dígitos"></label>
+      <label>Carrera
+        <select name="Carrera">
+          <option value="ISC">ISC · Sistemas Computacionales</option>
+          <option value="IGE">IGE · Gestión Empresarial</option>
+          <option value="IIND">IIND · Industrial</option>
+          <option value="ITIC">ITIC · Tecnologías de la Información</option>
+          <option value="CP">CP · Contador Público</option>
+          <option value="LA">LA · Administración</option>
+        </select>
+      </label>
+      <label>Semestre <input name="Semestre" type="number" value="1"></label>
+      <div class="acciones"><button type="button" id="btn-generar">Generar XML</button></div>
+    </form>
+    <label class="bloque">Expediente XML que se envía como cadena (editable)
+      <textarea id="xml-alumno" rows="13" spellcheck="false"></textarea>
+    </label>
+    <div class="acciones"><button type="button" id="btn-registrar">Enviar al servidor</button></div>
+    <div id="res-registro" class="resultado" hidden></div>
+  </section>
+
+  <section id="panel-historial" class="panel" role="tabpanel" hidden>
+    <h2>ConsultarHistorialAcademico</h2>
+    <form id="form-historial" class="en-linea">
+      <label>Número de control <input name="numeroControl" value="22670102" required></label>
+      <button type="submit">Consultar</button>
+    </form>
+    <div id="res-historial" class="resultado" hidden></div>
+  </section>
+
+  <section id="panel-catalogo" class="panel" role="tabpanel" hidden>
+    <h2>Catálogo de servicios</h2>
+    <form id="form-busqueda" class="en-linea">
+      <label>Categoría <select name="categoria" id="sel-categoria"></select></label>
+      <button type="submit">Buscar</button>
+    </form>
+    <div id="res-catalogo"></div>
+
+    <h3>ActualizarEndpoint</h3>
+    <form id="form-endpoint" class="rejilla">
+      <label>Servicio <input name="nombreServicio" value="ServicioGestionTecNM" required></label>
+      <label>Versión <input name="version" value="1.1" required></label>
+      <label class="ancho">URL del WSDL
+        <input name="urlWsdl" required value="http://192.168.1.65:8081/servicio-gestion/ServicioGestionTecNM?wsdl">
+      </label>
+      <div class="acciones"><button type="submit">Publicar como vigente</button></div>
+    </form>
+    <div id="res-endpoint" class="resultado" hidden></div>
+  </section>
+</main>
+
+<section class="inspector" aria-label="Inspector de mensajes SOAP">
+  <h2>Último intercambio SOAP <span id="insp-estado"></span></h2>
+  <p id="insp-url" class="sub"></p>
+  <div class="dos-columnas">
+    <div><h3>Petición</h3><pre id="insp-peticion"></pre></div>
+    <div><h3>Respuesta</h3><pre id="insp-respuesta"></pre></div>
+  </div>
+</section>
+</body>
+</html>

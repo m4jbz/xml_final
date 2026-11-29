@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guía del proyecto: Plataforma de Servicios Web XML</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<header id="barra">
+    <a class="nombre" href="#inicio">TecNM <span>Servicios Web XML</span></a>
+    <nav>
+        <a href="#conceptos">Conceptos</a>
+        <a href="#arquitectura">Arquitectura</a>
+        <a href="#gestion">Servicio de gestión</a>
+        <a href="#catalogo">Catálogo UDDI</a>
+        <a href="#clientes">Clientes</a>
+        <a href="#despliegue">Despliegue</a>
+        <a href="#glosario">Glosario</a>
+    </nav>
+</header>
+
+<main id="contenido">
+
+<h1 id="inicio">Guía del proyecto: Plataforma Distribuida de Servicios Web XML</h1>
+<p class="subtitulo">Explicación completa del proyecto para quien no conoce XML, XSD, SOAP, WSDL ni UDDI. Todos los fragmentos de código provienen del repositorio o del WSDL que publica el servidor en ejecución.</p>
+
+<div id="indice">
+    <div class="titulo-indice">Contenido</div>
+    <ol>
+        <li><a href="#resumen">Qué hace el proyecto</a></li>
+        <li><a href="#conceptos">Conceptos básicos</a>
+            <ol>
+                <li><a href="#xml">XML</a></li>
+                <li><a href="#ns">Espacios de nombres</a></li>
+                <li><a href="#xsd">XSD: el esquema</a></li>
+                <li><a href="#http">HTTP en dos minutos</a></li>
+                <li><a href="#soap">SOAP: el sobre</a></li>
+                <li><a href="#wsdl">WSDL: el contrato</a></li>
+                <li><a href="#uddi">UDDI: el directorio</a></li>
+                <li><a href="#tomcat">Tomcat, WAR y servlets</a></li>
+            </ol>
+        </li>
+        <li><a href="#arquitectura">Arquitectura</a></li>
+        <li><a href="#carpetas">Estructura de carpetas</a></li>
+        <li><a href="#bd">Base de datos</a></li>
+        <li><a href="#gestion">ServicioGestionTecNM</a>
+            <ol>
+                <li><a href="#codefirst">De Java a WSDL (code first)</a></li>
+                <li><a href="#jaxb">Clases del modelo y JAXB</a></li>
+                <li><a href="#operaciones">Las cuatro operaciones</a></li>
+                <li><a href="#auth">Autenticación con SOAP Header</a></li>
+                <li><a href="#validacion">Validación contra Alumno.xsd</a></li>
+                <li><a href="#calculo">Cálculo de reinscripción</a></li>
+                <li><a href="#datos">Acceso a datos</a></li>
+                <li><a href="#errores">Errores y soap:Fault</a></li>
+                <li><a href="#config-gestion">Archivos de configuración</a></li>
+            </ol>
+        </li>
+        <li><a href="#catalogo">ServicioCatalogoUDDI</a></li>
+        <li><a href="#descubrimiento">Descubrimiento dinámico</a></li>
+        <li><a href="#clientes">Clientes</a>
+            <ol>
+                <li><a href="#web">Cliente web (JavaScript)</a></li>
+                <li><a href="#python">Cliente de finanzas (Python)</a></li>
+            </ol>
+        </li>
+        <li><a href="#despliegue">Construcción y despliegue</a></li>
+        <li><a href="#pruebas">Pruebas</a></li>
+        <li><a href="#recorrido">Recorrido completo de una petición</a></li>
+        <li><a href="#glosario">Glosario</a></li>
+    </ol>
+</div>
+
+<!-- ================================================================== -->
+<h2 id="resumen">1. Qué hace el proyecto</h2>
+
+<p>El proyecto simula la comunicación entre dos departamentos de un Tecnológico: <b>Servicios Escolares</b> y <b>Recursos Financieros</b>. En lugar de compartir una base de datos o enviarse archivos, cada departamento usa un programa propio que se comunica con un servidor central mediante <b>servicios web SOAP</b>, es decir, intercambiando documentos XML por HTTP.</p>
+
+<p>Hay cinco piezas:</p>
+<table>
+    <tr><th>Pieza</th><th>Tecnología</th><th>Para qué sirve</th></tr>
+    <tr><td><code>ServicioGestionTecNM</code></td><td>Java 25, Jakarta XML Web Services (Metro)</td><td>El servicio de negocio. Autentica usuarios, registra alumnos validando su XML contra un esquema, calcula el costo de reinscripción y consulta el historial académico.</td></tr>
+    <tr><td><code>ServicioCatalogoUDDI</code></td><td>Java 25, Metro</td><td>Un directorio de servicios. Los clientes le preguntan dónde está el servicio de gestión en lugar de tener la dirección escrita en su código.</td></tr>
+    <tr><td>Cliente escolar</td><td>HTML y JavaScript en el navegador</td><td>Lo usa Servicios Escolares: iniciar sesión, registrar alumnos, consultar historial, ver el catálogo.</td></tr>
+    <tr><td>Cliente de finanzas</td><td>Python 3.14, Tkinter, zeep</td><td>Lo usa Recursos Financieros: generar comprobantes de reinscripción.</td></tr>
+    <tr><td>Base de datos</td><td>PostgreSQL 19 en Docker</td><td>Guarda alumnos, calificaciones, adeudos, comprobantes, usuarios, tokens y el catálogo.</td></tr>
+</table>
+
+<p>Los dos clientes están escritos en lenguajes distintos y aun así hablan con el mismo servidor. Eso es posible porque el idioma común no es Java ni Python, sino XML con reglas publicadas en un contrato (el WSDL). Esa es la idea central de toda la práctica.</p>
+
+<!-- ================================================================== -->
+<h2 id="conceptos">2. Conceptos básicos</h2>
+
+<h3 id="xml">2.1 XML</h3>
+
+<p>XML (eXtensible Markup Language) es un formato de texto para representar datos con estructura de árbol. Un documento XML está formado por <b>elementos</b>, que se escriben con una etiqueta de apertura y una de cierre:</p>
+
+<pre><code>&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+&lt;Alumno xmlns="http://tecnm.mx/esquemas/alumno"&gt;
+  &lt;NumeroControl&gt;22670101&lt;/NumeroControl&gt;
+  &lt;ApellidoPaterno&gt;Ramírez&lt;/ApellidoPaterno&gt;
+  &lt;ApellidoMaterno&gt;Torres&lt;/ApellidoMaterno&gt;
+  &lt;Nombre&gt;Ana Lucía&lt;/Nombre&gt;
+  &lt;Domicilio&gt;Calle Morelos 14, Col. Centro, Iguala, Gro.&lt;/Domicilio&gt;
+  &lt;Telefono&gt;7331234501&lt;/Telefono&gt;
+  &lt;Carrera&gt;ISC&lt;/Carrera&gt;
+  &lt;Semestre&gt;7&lt;/Semestre&gt;
+&lt;/Alumno&gt;</code></pre>
+
+<dl>
+    <dt>Declaración</dt>
+    <dd>La primera línea, <code>&lt;?xml version="1.0" encoding="UTF-8"?&gt;</code>, indica la versión de XML y la codificación de caracteres. Es opcional pero recomendable.</dd>
+    <dt>Elemento raíz</dt>
+    <dd>Todo documento tiene exactamente un elemento que contiene a los demás. Aquí es <code>&lt;Alumno&gt;</code>.</dd>
+    <dt>Elementos hijos</dt>
+    <dd><code>&lt;NumeroControl&gt;</code>, <code>&lt;Nombre&gt;</code>, etc. Pueden contener texto u otros elementos.</dd>
+    <dt>Atributos</dt>
+    <dd>Pares <code>nombre="valor"</code> dentro de la etiqueta de apertura. <code>xmlns="..."</code> es un atributo especial que se explica en la siguiente sección.</dd>
+    <dt>Elemento vacío</dt>
+    <dd><code>&lt;soapenv:Header/&gt;</code> equivale a <code>&lt;soapenv:Header&gt;&lt;/soapenv:Header&gt;</code>.</dd>
+</dl>
+
+<p>Un documento es <b>bien formado</b> cuando cumple las reglas de sintaxis: cada etiqueta abierta se cierra, las etiquetas se anidan sin cruzarse, hay una sola raíz y los caracteres especiales están escapados. Los caracteres que no pueden aparecer sueltos en el texto se escriben como <b>entidades</b>:</p>
+
+<table>
+    <tr><th>Carácter</th><th>Se escribe</th></tr>
+    <tr><td><code>&lt;</code></td><td><code>&amp;lt;</code></td></tr>
+    <tr><td><code>&gt;</code></td><td><code>&amp;gt;</code></td></tr>
+    <tr><td><code>&amp;</code></td><td><code>&amp;amp;</code></td></tr>
+    <tr><td><code>"</code></td><td><code>&amp;quot;</code></td></tr>
+    <tr><td><code>'</code></td><td><code>&amp;apos;</code></td></tr>
+</table>
+
+<p>Esto importa en el proyecto: la operación <code>RegistrarAlumnoYValidarXML</code> recibe un documento XML completo <em>como texto</em> dentro de otro documento XML (el mensaje SOAP). Para que no se confunda con la estructura del mensaje, el cliente escapa sus <code>&lt;</code> y <code>&gt;</code>. Por eso en los mensajes capturados se ve <code>&amp;lt;Alumno ...&amp;gt;</code>.</p>
+
+<p>Ser bien formado no significa que los datos tengan sentido. <code>&lt;Telefono&gt;hola&lt;/Telefono&gt;</code> es XML bien formado. Para exigir que el teléfono tenga 10 dígitos se necesita un esquema (XSD), que es la sección 2.3.</p>
+
+<h3 id="ns">2.2 Espacios de nombres (namespaces)</h3>
+
+<p>Dos sistemas distintos pueden usar el mismo nombre de elemento con significados diferentes. Un <code>&lt;Body&gt;</code> de SOAP no es lo mismo que un <code>&lt;Body&gt;</code> de otro formato. Un <b>espacio de nombres</b> es un identificador, escrito como URI, que se asocia a los elementos para distinguirlos.</p>
+
+<pre><code>&lt;soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:tns="http://tecnm.mx/servicios/gestion"&gt;
+  &lt;soapenv:Body&gt;
+    &lt;tns:ConsultarHistorialAcademico&gt;
+      &lt;numeroControl&gt;22670102&lt;/numeroControl&gt;
+    &lt;/tns:ConsultarHistorialAcademico&gt;
+  &lt;/soapenv:Body&gt;
+&lt;/soapenv:Envelope&gt;</code></pre>
+
+<ul>
+    <li><code>xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"</code> declara que el <b>prefijo</b> <code>soapenv</code> representa el espacio de nombres de SOAP 1.1.</li>
+    <li><code>soapenv:Envelope</code> significa "el elemento <code>Envelope</code> del espacio de nombres de SOAP 1.1".</li>
+    <li><code>xmlns="..."</code> sin prefijo (como en el ejemplo de <code>Alumno</code>) define el espacio de nombres <b>por defecto</b>: aplica a ese elemento y a sus hijos que no lleven prefijo.</li>
+    <li>El prefijo es solo un alias local. <code>S:Envelope</code>, <code>soap:Envelope</code> y <code>soapenv:Envelope</code> son el mismo elemento si sus prefijos apuntan a la misma URI. Metro responde con <code>S:</code>, el cliente web envía <code>soapenv:</code> y ambos se entienden.</li>
+    <li>La combinación de espacio de nombres y nombre local se llama <b>QName</b> (nombre calificado). Por ejemplo, <code>{http://tecnm.mx/servicios/gestion}Credenciales</code>.</li>
+</ul>
+
+<div class="nota"><b>Nota:</b> la URI de un espacio de nombres no tiene que existir como página web. <code>http://tecnm.mx/servicios/gestion</code> nunca se descarga; solo funciona como un nombre único.</div>
+
+<p>El proyecto usa estos espacios de nombres:</p>
+<table>
+    <tr><th>URI</th><th>Qué identifica</th></tr>
+    <tr><td><code>http://tecnm.mx/servicios/gestion</code></td><td>Elementos y tipos del servicio de gestión (operaciones, <code>Credenciales</code>, <code>ComprobantePago</code>...).</td></tr>
+    <tr><td><code>http://tecnm.mx/servicios/catalogo</code></td><td>Elementos y tipos del catálogo UDDI.</td></tr>
+    <tr><td><code>http://tecnm.mx/esquemas/alumno</code></td><td>El expediente <code>&lt;Alumno&gt;</code> definido en <code>Alumno.xsd</code>.</td></tr>
+    <tr><td><code>http://schemas.xmlsoap.org/soap/envelope/</code></td><td>El sobre SOAP 1.1.</td></tr>
+    <tr><td><code>http://schemas.xmlsoap.org/wsdl/</code></td><td>Los elementos de un documento WSDL 1.1.</td></tr>
+    <tr><td><code>http://schemas.xmlsoap.org/wsdl/soap/</code></td><td>Las extensiones SOAP dentro del WSDL (<code>soap:binding</code>, <code>soap:address</code>...).</td></tr>
+    <tr><td><code>http://www.w3.org/2001/XMLSchema</code></td><td>El lenguaje XSD.</td></tr>
+</table>
+
+<h3 id="xsd">2.3 XSD: el esquema</h3>
+
+<p>Un <b>XSD</b> (XML Schema Definition) es un documento XML que describe cómo debe ser otro documento XML: qué elementos lleva, en qué orden, cuántas veces y qué valores acepta. Un documento que cumple su esquema es <b>válido</b>. Este es el esquema del expediente de alumno, <code>servicio-gestion/src/main/resources/esquemas/Alumno.xsd</code>, completo:</p>
+
+<pre><code>&lt;xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns="http://tecnm.mx/esquemas/alumno"
+           targetNamespace="http://tecnm.mx/esquemas/alumno"
+           elementFormDefault="qualified"&gt;
+
+    &lt;xs:element name="Alumno" type="TipoAlumno"/&gt;
+
+    &lt;xs:complexType name="TipoAlumno"&gt;
+        &lt;xs:sequence&gt;
+            &lt;xs:element name="NumeroControl"   type="TipoNumeroControl"/&gt;
+            &lt;xs:element name="ApellidoPaterno" type="TipoNombrePropio"/&gt;
+            &lt;xs:element name="ApellidoMaterno" type="TipoNombrePropio" minOccurs="0"/&gt;
+            &lt;xs:element name="Nombre"          type="TipoNombrePropio"/&gt;
+            &lt;xs:element name="Domicilio"       type="TipoDomicilio"/&gt;
+            &lt;xs:element name="Telefono"        type="TipoTelefono"/&gt;
+            &lt;xs:element name="Carrera"         type="TipoCarrera"/&gt;
+            &lt;xs:element name="Semestre"        type="TipoSemestre"/&gt;
+        &lt;/xs:sequence&gt;
+    &lt;/xs:complexType&gt;
+
+    &lt;xs:simpleType name="TipoNumeroControl"&gt;
+        &lt;xs:restriction base="xs:token"&gt;
+            &lt;xs:pattern value="[0-9]{2}67[0-9]{4}"/&gt;
+        &lt;/xs:restriction&gt;
+    &lt;/xs:simpleType&gt;
+
+    &lt;xs:simpleType name="TipoNombrePropio"&gt;
+        &lt;xs:restriction base="xs:token"&gt;
+            &lt;xs:minLength value="1"/&gt;
+            &lt;xs:maxLength value="60"/&gt;
+            &lt;xs:pattern value="[\p{L}][\p{L} .']*"/&gt;
+        &lt;/xs:restriction&gt;
+    &lt;/xs:simpleType&gt;
+
+    &lt;xs:simpleType name="TipoDomicilio"&gt;
+        &lt;xs:restriction base="xs:token"&gt;
+            &lt;xs:minLength value="5"/&gt;
+            &lt;xs:maxLength value="200"/&gt;
+        &lt;/xs:restriction&gt;
+    &lt;/xs:simpleType&gt;
+
+    &lt;xs:simpleType name="TipoTelefono"&gt;
+        &lt;xs:restriction base="xs:token"&gt;
+            &lt;xs:pattern value="[0-9]{10}"/&gt;
+        &lt;/xs:restriction&gt;
+    &lt;/xs:simpleType&gt;
+
+    &lt;xs:simpleType name="TipoCarrera"&gt;
+        &lt;xs:restriction base="xs:token"&gt;
+            &lt;xs:enumeration value="ISC"/&gt;
+            &lt;xs:enumeration value="IGE"/&gt;
+            &lt;xs:enumeration value="IIND"/&gt;
+            &lt;xs:enumeration value="ITIC"/&gt;
+            &lt;xs:enumeration value="CP"/&gt;
+            &lt;xs:enumeration value="LA"/&gt;
+        &lt;/xs:restriction&gt;
+    &lt;/xs:simpleType&gt;
+
+    &lt;xs:simpleType name="TipoSemestre"&gt;
+        &lt;xs:restriction base="xs:int"&gt;
+            &lt;xs:minInclusive value="1"/&gt;
+            &lt;xs:maxInclusive value="12"/&gt;
+        &lt;/xs:restriction&gt;
+    &lt;/xs:simpleType&gt;
+&lt;/xs:schema&gt;</code></pre>
+
+<p>Cómo se lee, pieza por pieza:</p>
+<dl>
+    <dt><code>targetNamespace</code></dt>
+    <dd>El espacio de nombres al que pertenecen los elementos que define este esquema. Por eso el documento de alumno debe llevar <code>xmlns="http://tecnm.mx/esquemas/alumno"</code>; sin él, el validador no reconoce <code>&lt;Alumno&gt;</code>.</dd>
+    <dt><code>elementFormDefault="qualified"</code></dt>
+    <dd>Los elementos hijos (<code>NumeroControl</code>, <code>Nombre</code>...) también pertenecen a ese espacio de nombres, no solo la raíz.</dd>
+    <dt><code>xs:element name="Alumno"</code></dt>
+    <dd>Declara el único elemento permitido como raíz.</dd>
+    <dt><code>xs:complexType</code></dt>
+    <dd>Un tipo complejo: un elemento que contiene otros elementos.</dd>
+    <dt><code>xs:sequence</code></dt>
+    <dd>Los hijos deben aparecer <b>en ese orden exacto</b>. Poner <code>Nombre</code> antes de <code>ApellidoPaterno</code> invalida el documento.</dd>
+    <dt><code>minOccurs="0"</code></dt>
+    <dd>El elemento es opcional. Por defecto <code>minOccurs</code> y <code>maxOccurs</code> valen 1, así que los demás son obligatorios y no se pueden repetir. El apellido materno es opcional porque hay personas con un solo apellido.</dd>
+    <dt><code>xs:simpleType</code> con <code>xs:restriction</code></dt>
+    <dd>Un tipo simple contiene solo texto. La restricción parte de un tipo base y le agrega reglas llamadas <b>facetas</b>.</dd>
+    <dt><code>xs:token</code></dt>
+    <dd>Tipo de texto en el que el validador elimina espacios al inicio y al final y colapsa los espacios repetidos antes de revisar las facetas. Así <code>"  ISC "</code> se acepta como <code>ISC</code>.</dd>
+    <dt><code>xs:pattern</code></dt>
+    <dd>Expresión regular que debe cumplir todo el valor. <code>[0-9]{2}67[0-9]{4}</code>: dos dígitos del año de ingreso, la clave del plantel 67 y un consecutivo de cuatro dígitos (por ejemplo <code>22670101</code>). <code>[0-9]{10}</code>: exactamente diez dígitos. <code>\p{L}</code> significa "cualquier letra Unicode", lo que admite acentos y la ñ.</dd>
+    <dt><code>xs:enumeration</code></dt>
+    <dd>Lista cerrada de valores permitidos. La carrera solo puede ser una de las seis claves.</dd>
+    <dt><code>xs:minLength</code>, <code>xs:maxLength</code></dt>
+    <dd>Longitud mínima y máxima del texto.</dd>
+    <dt><code>xs:minInclusive</code>, <code>xs:maxInclusive</code></dt>
+    <dd>Rango numérico. El semestre va de 1 a 12, inclusive.</dd>
+</dl>
+
+<p>Los XSD aparecen dos veces en el proyecto con funciones distintas:</p>
+<ol>
+    <li><b>Alumno.xsd</b>, escrito a mano, valida el expediente que llega como texto en <code>RegistrarAlumnoYValidarXML</code>.</li>
+    <li>El <b>esquema embebido en el WSDL</b>, generado por Metro, describe la forma de los mensajes SOAP de cada operación (sección 2.6).</li>
+</ol>
+
+<h3 id="http">2.4 HTTP en dos minutos</h3>
+
+<p>HTTP es el protocolo de la web. El cliente envía una <b>petición</b> con un método (<code>GET</code> para leer, <code>POST</code> para enviar datos), una URL, encabezados y un cuerpo opcional. El servidor responde con un <b>código de estado</b>, encabezados y un cuerpo.</p>
+
+<ul>
+    <li>Descargar el WSDL es un <code>GET</code> a <code>.../ServicioGestionTecNM?wsdl</code>.</li>
+    <li>Invocar una operación SOAP es un <code>POST</code> al endpoint con el sobre XML en el cuerpo y <code>Content-Type: text/xml; charset=utf-8</code>.</li>
+    <li>SOAP 1.1 sobre HTTP usa dos códigos: <b>200</b> cuando la operación respondió normalmente y <b>500</b> cuando la respuesta es un <code>soap:Fault</code>. Cualquier otro código (404, 503...) significa que el problema está en el transporte, no en el servicio. Los clientes usan esa distinción para decidir si deben volver a consultar el catálogo.</li>
+    <li>SOAP 1.1 exige el encabezado HTTP <code>SOAPAction</code>. En este WSDL su valor es la cadena vacía (<code>soapAction=""</code>), y el servidor identifica la operación por el nombre del primer elemento dentro de <code>&lt;Body&gt;</code>.</li>
+</ul>
+
+<h3 id="soap">2.5 SOAP: el sobre</h3>
+
+<p>SOAP (Simple Object Access Protocol) define cómo se escribe un mensaje XML para invocar un servicio. Todo mensaje es un <b>sobre</b> (<code>Envelope</code>) con dos partes:</p>
+
+<dl>
+    <dt><code>Header</code> (opcional)</dt>
+    <dd>Información sobre el mensaje que no es el dato de negocio: credenciales, identificadores de transacción, enrutamiento. En el proyecto aquí viaja el token de acceso.</dd>
+    <dt><code>Body</code> (obligatorio)</dt>
+    <dd>La petición o la respuesta propiamente dicha, o un <code>Fault</code> si ocurrió un error.</dd>
+</dl>
+
+<p>Petición real que arma el cliente web para calcular una reinscripción:</p>
+<pre><code>&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+&lt;soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                  xmlns:tns="http://tecnm.mx/servicios/gestion"&gt;
+  &lt;soapenv:Header&gt;
+    &lt;h:Credenciales xmlns:h="http://tecnm.mx/servicios/gestion"&gt;
+      &lt;TokenAcceso&gt;3f9c...64 caracteres hexadecimales...a1&lt;/TokenAcceso&gt;
+    &lt;/h:Credenciales&gt;
+  &lt;/soapenv:Header&gt;
+  &lt;soapenv:Body&gt;
+    &lt;tns:ProcesarCalculoReinscripcion&gt;
+      &lt;numeroControl&gt;22670101&lt;/numeroControl&gt;
+      &lt;materiasSeleccionadas&gt;8&lt;/materiasSeleccionadas&gt;
+      &lt;porcentajeBeca&gt;50&lt;/porcentajeBeca&gt;
+    &lt;/tns:ProcesarCalculoReinscripcion&gt;
+  &lt;/soapenv:Body&gt;
+&lt;/soapenv:Envelope&gt;</code></pre>
+
+<p>Forma de la respuesta de Metro (los valores de fecha y folio dependen del momento en que se invoque):</p>
+<pre><code>&lt;S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"&gt;
+  &lt;S:Body&gt;
+    &lt;ns2:ProcesarCalculoReinscripcionResponse xmlns:ns2="http://tecnm.mx/servicios/gestion"&gt;
+      &lt;ComprobantePago&gt;
+        &lt;folio&gt;REI-2026-000001&lt;/folio&gt;
+        &lt;numeroControl&gt;22670101&lt;/numeroControl&gt;
+        &lt;nombreAlumno&gt;Ana Lucía Ramírez Torres&lt;/nombreAlumno&gt;
+        &lt;fechaEmision&gt;2026-11-28T10:15:00-06:00&lt;/fechaEmision&gt;
+        &lt;fechaLimitePago&gt;2026-12-08&lt;/fechaLimitePago&gt;
+        &lt;materiasSeleccionadas&gt;8&lt;/materiasSeleccionadas&gt;
+        &lt;porcentajeBeca&gt;50.0&lt;/porcentajeBeca&gt;
+        &lt;promedio&gt;92.00&lt;/promedio&gt;
+        &lt;desglose&gt;
+          &lt;cuotaBase&gt;2000.00&lt;/cuotaBase&gt;
+          &lt;materiasIncluidas&gt;7&lt;/materiasIncluidas&gt;
+          &lt;materiasExtra&gt;1&lt;/materiasExtra&gt;
+          &lt;costoPorMateriaExtra&gt;400.00&lt;/costoPorMateriaExtra&gt;
+          &lt;costoMateriasExtra&gt;400.00&lt;/costoMateriasExtra&gt;
+          &lt;descuentoBeca&gt;1000.00&lt;/descuentoBeca&gt;
+          &lt;adeudosPendientes&gt;0.00&lt;/adeudosPendientes&gt;
+          &lt;total&gt;1400.00&lt;/total&gt;
+        &lt;/desglose&gt;
+        &lt;estatus&gt;Autorizado&lt;/estatus&gt;
+        &lt;motivo&gt;Reinscripción autorizada&lt;/motivo&gt;
+      &lt;/ComprobantePago&gt;
+    &lt;/ns2:ProcesarCalculoReinscripcionResponse&gt;
+  &lt;/S:Body&gt;
+&lt;/S:Envelope&gt;</code></pre>
+
+<p>Respuesta real del servidor cuando la petición no trae el encabezado de credenciales:</p>
+<pre><code>&lt;S:Envelope xmlns:S="http://schemas.xmlsoap.org/soap/envelope/"&gt;
+  &lt;S:Body&gt;
+    &lt;S:Fault xmlns:ns4="http://www.w3.org/2003/05/soap-envelope"&gt;
+      &lt;faultcode&gt;S:Client&lt;/faultcode&gt;
+      &lt;faultstring&gt;La petición no incluye el encabezado &amp;lt;tec:Credenciales&amp;gt; con un &amp;lt;TokenAcceso&amp;gt;.&lt;/faultstring&gt;
+      &lt;detail&gt;
+        &lt;tec:ErrorAutenticacion xmlns:tec="http://tecnm.mx/servicios/gestion"&gt;
+          &lt;codigo&gt;TOKEN_AUSENTE&lt;/codigo&gt;
+          &lt;mensaje&gt;La petición no incluye el encabezado &amp;lt;tec:Credenciales&amp;gt; con un &amp;lt;TokenAcceso&amp;gt;.&lt;/mensaje&gt;
+        &lt;/tec:ErrorAutenticacion&gt;
+      &lt;/detail&gt;
+    &lt;/S:Fault&gt;
+  &lt;/S:Body&gt;
+&lt;/S:Envelope&gt;</code></pre>
+
+<p>Partes de un <code>Fault</code> en SOAP 1.1:</p>
+<table>
+    <tr><th>Elemento</th><th>Contenido</th></tr>
+    <tr><td><code>faultcode</code></td><td>Quién tiene la culpa. <code>Client</code>: la petición está mal (falta el token, el token no sirve, los datos no existen). <code>Server</code>: el servidor falló (por ejemplo, la base de datos no responde). Existen también <code>VersionMismatch</code> y <code>MustUnderstand</code>.</td></tr>
+    <tr><td><code>faultstring</code></td><td>Descripción legible para una persona.</td></tr>
+    <tr><td><code>detail</code></td><td>Datos estructurados para el programa. Aquí siempre va un <code>codigo</code> fijo (por ejemplo <code>TOKEN_AUSENTE</code>) que el cliente puede comparar sin depender del texto.</td></tr>
+</table>
+
+<div class="nota"><b>Nota:</b> SOAP 1.2 llama a estos códigos <code>Sender</code> y <code>Receiver</code>. El proyecto usa SOAP 1.1, así que el código usa <code>Client</code> y <code>Server</code>. Durante el desarrollo se usaron por error las constantes de SOAP 1.2 y la respuesta salía con <code>ns4:Sender</code>; la declaración <code>xmlns:ns4</code> que todavía se ve en el <code>Fault</code> es un residuo inofensivo que agrega Metro.</div>
+
+<h3 id="wsdl">2.6 WSDL: el contrato</h3>
+
+<p>Un <b>WSDL</b> (Web Services Description Language) es un documento XML que describe un servicio web completo: qué operaciones tiene, qué datos recibe y devuelve cada una, con qué protocolo se invoca y en qué dirección está. Es el contrato entre el servidor y los clientes. Con solo el WSDL, una herramienta como zeep (Python) o SoapUI puede invocar el servicio sin ver su código.</p>
+
+<p>Metro genera el WSDL a partir del código Java y lo publica en <code>http://192.168.1.65:8080/servicio-gestion/ServicioGestionTecNM?wsdl</code>. Un WSDL 1.1 tiene cinco secciones, que se leen de lo abstracto a lo concreto:</p>
+
+<table>
+    <tr><th>Sección</th><th>Pregunta que responde</th><th>Analogía</th></tr>
+    <tr><td><code>&lt;types&gt;</code></td><td>¿Qué forma tienen los datos?</td><td>Los formularios en blanco.</td></tr>
+    <tr><td><code>&lt;message&gt;</code></td><td>¿Qué se envía y qué se recibe en cada paso?</td><td>Qué formularios lleva cada trámite.</td></tr>
+    <tr><td><code>&lt;portType&gt;</code></td><td>¿Qué operaciones existen?</td><td>La lista de trámites de la ventanilla.</td></tr>
+    <tr><td><code>&lt;binding&gt;</code></td><td>¿Con qué protocolo y formato se invocan?</td><td>Si el trámite es por correo o en persona.</td></tr>
+    <tr><td><code>&lt;service&gt;</code></td><td>¿En qué dirección está?</td><td>La dirección de la ventanilla.</td></tr>
+</table>
+
+<h4>types</h4>
+<p>Contiene un esquema XSD. Metro lo publica aparte y lo importa:</p>
+<pre><code>&lt;types&gt;
+  &lt;xsd:schema&gt;
+    &lt;xsd:import namespace="http://tecnm.mx/servicios/gestion"
+                schemaLocation="http://192.168.1.65:8080/servicio-gestion/ServicioGestionTecNM?xsd=1"/&gt;
+  &lt;/xsd:schema&gt;
+&lt;/types&gt;</code></pre>
+<p>Fragmento de ese esquema (<code>?xsd=1</code>) para la operación de reinscripción:</p>
+<pre><code>&lt;xs:element name="ProcesarCalculoReinscripcion" type="tns:ProcesarCalculoReinscripcion"/&gt;
+&lt;xs:element name="Credenciales" nillable="true" type="tns:Credenciales"/&gt;
+
+&lt;xs:complexType name="ProcesarCalculoReinscripcion"&gt;
+  &lt;xs:sequence&gt;
+    &lt;xs:element name="numeroControl" type="xs:string" minOccurs="0"/&gt;
+    &lt;xs:element name="materiasSeleccionadas" type="xs:int"/&gt;
+    &lt;xs:element name="porcentajeBeca" type="xs:double"/&gt;
+  &lt;/xs:sequence&gt;
+&lt;/xs:complexType&gt;
+
+&lt;xs:complexType name="Credenciales"&gt;
+  &lt;xs:sequence&gt;
+    &lt;xs:element name="TokenAcceso" type="xs:string"/&gt;
+  &lt;/xs:sequence&gt;
+&lt;/xs:complexType&gt;</code></pre>
+<p>Este esquema no declara <code>elementFormDefault</code>, así que solo los elementos globales (los de primer nivel, como <code>ProcesarCalculoReinscripcion</code>) llevan espacio de nombres. Los hijos (<code>numeroControl</code>, <code>TokenAcceso</code>) van sin prefijo. Por eso en la petición se escribe <code>&lt;tns:ProcesarCalculoReinscripcion&gt;</code> pero <code>&lt;numeroControl&gt;</code> sin <code>tns:</code>.</p>
+
+<h4>message</h4>
+<pre><code>&lt;message name="ProcesarCalculoReinscripcion"&gt;
+  &lt;part name="parameters" element="tns:ProcesarCalculoReinscripcion"/&gt;
+  &lt;part name="Credenciales" element="tns:Credenciales"/&gt;
+&lt;/message&gt;
+&lt;message name="ProcesarCalculoReinscripcionResponse"&gt;
+  &lt;part name="result" element="tns:ProcesarCalculoReinscripcionResponse"/&gt;
+&lt;/message&gt;
+&lt;message name="ErrorServicio"&gt;
+  &lt;part name="fault" element="tns:ErrorServicio"/&gt;
+&lt;/message&gt;</code></pre>
+<p>Cada mensaje se compone de <b>partes</b>. El mensaje de entrada tiene dos: los parámetros y las credenciales. Dónde viaja cada parte (cuerpo o encabezado) lo decide el binding.</p>
+
+<h4>portType</h4>
+<pre><code>&lt;portType name="ServicioGestionTecNMPortType"&gt;
+  &lt;operation name="ProcesarCalculoReinscripcion" parameterOrder="parameters Credenciales"&gt;
+    &lt;input  message="tns:ProcesarCalculoReinscripcion" wsam:Action="..."/&gt;
+    &lt;output message="tns:ProcesarCalculoReinscripcionResponse" wsam:Action="..."/&gt;
+    &lt;fault  message="tns:ErrorServicio" name="ErrorServicio" wsam:Action="..."/&gt;
+  &lt;/operation&gt;
+  ...
+&lt;/portType&gt;</code></pre>
+<p>Es la interfaz abstracta: cuatro operaciones, cada una con mensaje de entrada, de salida y de falla. No dice nada de HTTP ni de SOAP. Los atributos <code>wsam:Action</code> son metadatos de WS Addressing que Metro agrega por defecto; el proyecto no los usa.</p>
+
+<h4>binding</h4>
+<pre><code>&lt;binding name="ServicioGestionTecNMPortBinding" type="tns:ServicioGestionTecNMPortType"&gt;
+  &lt;soap:binding transport="http://schemas.xmlsoap.org/soap/http" style="document"/&gt;
+  &lt;operation name="ProcesarCalculoReinscripcion"&gt;
+    &lt;soap:operation soapAction=""/&gt;
+    &lt;input&gt;
+      &lt;soap:body use="literal" parts="parameters"/&gt;
+      &lt;soap:header message="tns:ProcesarCalculoReinscripcion" part="Credenciales" use="literal"/&gt;
+    &lt;/input&gt;
+    &lt;output&gt;&lt;soap:body use="literal"/&gt;&lt;/output&gt;
+    &lt;fault name="ErrorServicio"&gt;&lt;soap:fault name="ErrorServicio" use="literal"/&gt;&lt;/fault&gt;
+  &lt;/operation&gt;
+  ...
+&lt;/binding&gt;</code></pre>
+<ul>
+    <li><code>transport=".../soap/http"</code>: los mensajes viajan por HTTP.</li>
+    <li><code>style="document"</code> y <code>use="literal"</code>: el cuerpo es un documento XML que cumple tal cual el esquema de <code>&lt;types&gt;</code>. La alternativa antigua, RPC/encoded, agrega información de tipos dentro del mensaje y hoy está en desuso.</li>
+    <li><code>soap:body parts="parameters"</code>: la parte <code>parameters</code> va en el <code>Body</code>.</li>
+    <li><code>soap:header ... part="Credenciales"</code>: la parte <code>Credenciales</code> va en el <code>Header</code>. Esta línea es la que le dice a cualquier cliente que la operación exige el encabezado de autenticación. El cliente web la lee para saber cómo se llama el encabezado, y zeep la usa para aceptar <code>_soapheaders</code>.</li>
+    <li><code>AutenticarOperacion</code> no tiene <code>soap:header</code> porque es la operación que emite el token.</li>
+</ul>
+
+<h4>service</h4>
+<pre><code>&lt;service name="ServicioGestionTecNM"&gt;
+  &lt;port name="ServicioGestionTecNMPort" binding="tns:ServicioGestionTecNMPortBinding"&gt;
+    &lt;soap:address location="http://192.168.1.65:8080/servicio-gestion/ServicioGestionTecNM"/&gt;
+  &lt;/port&gt;
+&lt;/service&gt;</code></pre>
+<p>La dirección física (el <b>endpoint</b>) a la que se envían los <code>POST</code>. Metro la escribe con la dirección con la que se pidió el WSDL; si se pide por otra IP o puerto, el <code>location</code> cambia en consecuencia.</p>
+
+<h4>Document/Literal wrapped</h4>
+<p>Es el estilo más interoperable. Consiste en tres reglas:</p>
+<ol>
+    <li>El cuerpo de la petición contiene un solo elemento.</li>
+    <li>Ese elemento se llama igual que la operación (<code>ProcesarCalculoReinscripcion</code>) y "envuelve" los parámetros como hijos.</li>
+    <li>La respuesta se envuelve en un elemento con el nombre de la operación más <code>Response</code>.</li>
+</ol>
+<p>Gracias a la regla 2, el servidor sabe qué operación se invoca con solo mirar el primer hijo del <code>Body</code>. Eso es lo que hace el manejador de autenticación para dejar pasar <code>AutenticarOperacion</code>.</p>
+
+<h3 id="uddi">2.7 UDDI: el directorio</h3>
+
+<p>UDDI (Universal Description, Discovery and Integration) es una especificación para un directorio de servicios web. Organiza la información en tres grupos, que tradicionalmente se llaman "páginas" por analogía con un directorio telefónico:</p>
+<table>
+    <tr><th>Páginas</th><th>Estructura UDDI</th><th>Contenido</th><th>En el proyecto</th></tr>
+    <tr><td>Blancas</td><td><code>businessEntity</code></td><td>Quién publica: nombre, contacto, descripción.</td><td>Centro de Cómputo del TecNM campus Iguala.</td></tr>
+    <tr><td>Amarillas</td><td><code>businessService</code> y <code>categoryBag</code></td><td>Qué servicios ofrece y en qué categorías se clasifican.</td><td><code>ServicioGestionTecNM</code> en "Control Escolar" y "Finanzas"; <code>ServicioCatalogoUDDI</code> en "Infraestructura".</td></tr>
+    <tr><td>Verdes</td><td><code>bindingTemplate</code></td><td>Datos técnicos: dónde está el WSDL y qué versión es.</td><td>URL del WSDL, versión, si está vigente y fecha de registro.</td></tr>
+</table>
+<p>Los registros UDDI públicos desaparecieron hace años, así que el proyecto implementa un catálogo propio que sigue el mismo modelo de datos y se consulta también por SOAP. Su beneficio es el <b>descubrimiento dinámico</b>: si el servicio de gestión cambia de servidor, se actualiza una fila en el catálogo y los clientes encuentran la nueva dirección sin modificar su código ni su configuración.</p>
+
+<h3 id="tomcat">2.8 Tomcat, WAR y servlets</h3>
+<dl>
+    <dt>Servlet</dt>
+    <dd>Clase Java que atiende peticiones HTTP dentro de un servidor. Metro trae uno, <code>WSServlet</code>, que recibe el <code>POST</code>, lee el XML, llama al método Java que corresponde y escribe la respuesta XML.</dd>
+    <dt>Tomcat</dt>
+    <dd>Servidor que ejecuta servlets. Escucha en el puerto 8080 y reparte las peticiones según la ruta: lo que empieza con <code>/servicio-gestion</code> va a una aplicación, lo que empieza con <code>/servicio-catalogo</code> a otra.</dd>
+    <dt>WAR</dt>
+    <dd>Web ARchive: un ZIP con las clases compiladas, las librerías y los archivos de configuración de una aplicación web. Copiar <code>servicio-gestion.war</code> a la carpeta <code>webapps/</code> de Tomcat la despliega en <code>/servicio-gestion</code>.</dd>
+    <dt>JNDI DataSource</dt>
+    <dd>Tomcat mantiene un grupo de conexiones a PostgreSQL y lo publica con un nombre (<code>jdbc/tecnm</code>). Las aplicaciones lo piden por ese nombre y no conocen la contraseña.</dd>
+</dl>
+
+<!-- ================================================================== -->
+<h2 id="arquitectura">3. Arquitectura</h2>
+
+<figure>
+<svg class="diagrama" viewBox="0 0 980 420" role="img" aria-label="Diagrama de componentes">
+    <defs>
+        <marker id="punta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#8fb6cc"/>
+        </marker>
+        <marker id="punta-bd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#b8a46a"/>
+        </marker>
+    </defs>
+
+    <rect class="grupo" x="360" y="12" width="290" height="396"/>
+    <text class="chico" x="372" y="400">Tomcat 11, puerto 8080</text>
+
+    <rect class="caja" x="20" y="40" width="210" height="70"/>
+    <text x="36" y="68">Cliente web (JavaScript)</text>
+    <text class="chico" x="36" y="88">/cliente-escolar, en el navegador</text>
+
+    <rect class="caja" x="20" y="300" width="210" height="70"/>
+    <text x="36" y="328">Cliente finanzas (Python)</text>
+    <text class="chico" x="36" y="348">Tkinter + zeep</text>
+
+    <rect class="caja" x="390" y="40" width="230" height="74"/>
+    <text x="406" y="68">ServicioCatalogoUDDI</text>
+    <text class="chico" x="406" y="88">/servicio-catalogo</text>
+    <text class="chico" x="406" y="104">páginas blancas, amarillas, verdes</text>
+
+    <rect class="caja" x="390" y="270" width="230" height="100"/>
+    <text x="406" y="296">ServicioGestionTecNM</text>
+    <text class="chico" x="406" y="316">/servicio-gestion</text>
+    <text class="chico" x="406" y="334">ManejadorAutenticacion (Header)</text>
+    <text class="chico" x="406" y="352">validación XSD, cálculo, historial</text>
+
+    <rect class="caja-bd" x="760" y="160" width="200" height="80"/>
+    <text x="776" y="190">PostgreSQL 19</text>
+    <text class="chico" x="776" y="210">base tecnm, en Docker</text>
+    <text class="chico" x="776" y="226">escolar, finanzas, seguridad, uddi</text>
+
+    <path class="flecha" d="M230,62 L388,62"/>
+    <text class="paso" x="240" y="54">1 BuscarPorCategoria</text>
+    <path class="flecha" d="M230,320 C300,300 320,110 388,98"/>
+    <text class="paso" x="238" y="300">1</text>
+
+    <path class="flecha" d="M230,96 C300,120 320,280 388,300"/>
+    <text class="paso" x="24" y="132">2 GET ?wsdl</text>
+    <text class="paso" x="24" y="148">3 POST SOAP</text>
+    <path class="flecha" d="M230,336 L388,336"/>
+    <text class="paso" x="250" y="328">2, 3</text>
+
+    <path class="flecha-bd" d="M620,80 C700,90 720,170 758,185"/>
+    <path class="flecha-bd" d="M620,320 C700,310 720,230 758,215"/>
+</svg>
+<figcaption>Paso 1: el cliente pregunta al catálogo dónde está el servicio. Paso 2: descarga el WSDL de la URL recibida. Paso 3: invoca las operaciones en el endpoint que declara ese WSDL. Ambos servicios usan la misma base de datos.</figcaption>
+</figure>
+
+<p>Direcciones con la configuración actual (IP de la máquina <code>192.168.1.65</code>):</p>
+<div class="tabla-ancha">
+<table>
+    <tr><th>Recurso</th><th>URL</th></tr>
+    <tr><td>WSDL del catálogo</td><td><code>http://192.168.1.65:8080/servicio-catalogo/ServicioCatalogoUDDI?wsdl</code></td></tr>
+    <tr><td>WSDL de gestión</td><td><code>http://192.168.1.65:8080/servicio-gestion/ServicioGestionTecNM?wsdl</code></td></tr>
+    <tr><td>Endpoint de gestión</td><td><code>http://192.168.1.65:8080/servicio-gestion/ServicioGestionTecNM</code></td></tr>
+    <tr><td>Cliente web</td><td><code>http://192.168.1.65:8080/cliente-escolar/</code></td></tr>
+    <tr><td>PostgreSQL</td><td><code>localhost:5432</code>, base <code>tecnm</code>, usuario <code>tecnm_app</code></td></tr>
+</table>
+</div>
+
+<p>La única dirección escrita en los clientes es la del catálogo (en sus <code>config.json</code>). La dirección del servicio de gestión se obtiene siempre del catálogo.</p>
+
+<!-- ================================================================== -->
+<h2 id="carpetas">4. Estructura de carpetas</h2>
+
+<pre><code>dos/
+├── pom.xml                         proyecto Maven padre: versiones y módulos
+├── db/
+│   ├── 01_base.sql                 crea el rol tecnm_app y la base tecnm
+│   ├── 02_esquema.sql              esquemas, tablas, restricciones e índices
+│   └── 03_datos.sql                datos de prueba: carreras, alumnos, usuarios, catálogo
+├── servicio-gestion/               WAR del servicio de negocio
+│   ├── pom.xml
+│   └── src/
+│       ├── main/java/mx/tecnm/gestion/
+│       │   ├── ServicioGestionTecNM.java    las cuatro operaciones
+│       │   ├── ErrorServicio.java           excepción que se convierte en soap:Fault
+│       │   ├── modelo/                      clases que JAXB convierte a XML
+│       │   ├── negocio/                     reglas: calculadora y validador XSD
+│       │   ├── datos/                       consultas SQL
+│       │   └── seguridad/                   manejador del SOAP Header
+│       ├── main/resources/
+│       │   ├── esquemas/Alumno.xsd
+│       │   └── mx/tecnm/gestion/manejadores.xml
+│       ├── main/webapp/WEB-INF/
+│       │   ├── web.xml                      servlet de Metro, CORS, referencia a la BD
+│       │   └── sun-jaxws.xml                qué clase atiende qué URL
+│       └── test/java/.../negocio/           pruebas JUnit
+├── servicio-catalogo/              WAR del catálogo UDDI (misma organización)
+├── cliente-escolar-web/            WAR con archivos estáticos
+│   └── src/main/webapp/
+│       ├── index.html, css/estilos.css
+│       ├── config.json                      URL del catálogo y categoría
+│       └── js/soap.js, js/app.js
+├── cliente-finanzas-py/
+│   ├── .venv/                               entorno virtual de Python (no borrar)
+│   ├── requirements.txt                     zeep==4.3.3
+│   ├── config.json
+│   ├── servicios.py                         descubrimiento y llamadas SOAP
+│   └── app.py                               interfaz Tkinter
+├── soapui/TecNM-soapui-project.xml          pruebas automatizadas de SoapUI
+├── assets/                                  capturas y logotipos del reporte
+├── reporte.typ                              reporte en Typst
+└── docs/                                    esta guía</code></pre>
+
+<!-- ================================================================== -->
+<h2 id="bd">5. Base de datos</h2>
+
+<p>PostgreSQL corre en un contenedor de Docker llamado <code>postgres</code>. La base <code>tecnm</code> se divide en cuatro <b>esquemas</b> (en PostgreSQL un esquema es una carpeta de tablas, no tiene relación con XSD):</p>
+
+<table>
+    <tr><th>Esquema</th><th>Tablas</th><th>Contenido</th></tr>
+    <tr><td><code>escolar</code></td><td><code>carrera</code>, <code>alumno</code>, <code>materia</code>, <code>historial</code></td><td>Datos académicos. <code>historial</code> guarda una calificación por alumno, materia y periodo.</td></tr>
+    <tr><td><code>finanzas</code></td><td><code>adeudo</code>, <code>comprobante</code>, secuencia <code>folio_seq</code></td><td>Adeudos de cada alumno y comprobantes de reinscripción emitidos.</td></tr>
+    <tr><td><code>seguridad</code></td><td><code>credencial</code>, <code>token</code></td><td>Usuarios con su clave cifrada y los tokens emitidos con su expiración.</td></tr>
+    <tr><td><code>uddi</code></td><td><code>business_entity</code>, <code>business_service</code>, <code>servicio_categoria</code>, <code>binding_template</code></td><td>El catálogo: páginas blancas, amarillas (con categorías) y verdes.</td></tr>
+</table>
+
+<p>Detalles de diseño:</p>
+<ul>
+    <li>Las restricciones <code>CHECK</code> repiten en la base las reglas del XSD (<code>numero_control ~ '^[0-9]{2}67[0-9]{4}$'</code>, <code>telefono ~ '^[0-9]{10}$'</code>, <code>semestre BETWEEN 1 AND 12</code>). Si algún día se insertara un alumno sin pasar por el validador, la base lo rechazaría.</li>
+    <li>Las claves se guardan con <b>bcrypt</b> mediante la extensión <code>pgcrypto</code>: <code>crypt('Escolares2026', gen_salt('bf'))</code>. Para verificar, se compara <code>clave_hash = crypt(clave_recibida, clave_hash)</code>. La clave original nunca se almacena.</li>
+    <li>El índice <code>binding_activo_unico</code> es un índice único <b>parcial</b>: <code>ON uddi.binding_template (service_key) WHERE activo</code>. Permite muchas filas por servicio (historial de versiones) pero impide que haya dos vigentes a la vez.</li>
+    <li>Los folios se generan con una secuencia: <code>'REI-' || año || '-' || lpad(nextval('finanzas.folio_seq'), 6, '0')</code>, lo que produce <code>REI-2026-000001</code>.</li>
+</ul>
+
+<h3>Datos de prueba</h3>
+<p>Cada alumno ficticio cubre un caso de las reglas de reinscripción:</p>
+<table>
+    <tr><th>Número de control</th><th>Alumno</th><th>Promedio</th><th>Situación</th></tr>
+    <tr><td><code>22670101</code></td><td>Ana Lucía Ramírez Torres (ISC)</td><td class="num">92.00</td><td>Sin adeudos. Caso normal.</td></tr>
+    <tr><td><code>22670102</code></td><td>Luis Fernando Bello Castro (ISC)</td><td class="num">78.00</td><td>Una materia no acreditada. Con beca queda En Proceso.</td></tr>
+    <tr><td><code>23670215</code></td><td>Karla Mendoza Ruiz (IGE)</td><td class="num">88.00</td><td>Adeudo de $150 pendiente, vence 2027-01-15 (todavía no vencido).</td></tr>
+    <tr><td><code>23670230</code></td><td>Jorge Ocampo Salgado (IIND)</td><td class="num">73.00</td><td>Adeudo de $120 vencido el 2026-10-31. Siempre No autorizado.</td></tr>
+    <tr><td><code>24670310</code></td><td>Daniela Vázquez Román (ITIC)</td><td class="num">94.75</td><td>Sin adeudos.</td></tr>
+    <tr><td><code>24670322</code></td><td>Miguel Ángel Flores Adame (CP)</td><td class="num">67.00</td><td>Promedio bajo.</td></tr>
+    <tr><td><code>21670045</code></td><td>Sofía Herrera Nava (LA)</td><td class="num">87.00</td><td>Adeudo ya pagado, no afecta.</td></tr>
+    <tr><td><code>25670401</code></td><td>Diego Aguilar Pineda (ISC)</td><td>sin calificaciones</td><td>Primer semestre. Con beca queda En Proceso.</td></tr>
+</table>
+
+<p>Usuarios:</p>
+<table>
+    <tr><th>Usuario</th><th>Clave</th><th>Departamento</th></tr>
+    <tr><td><code>escolares</code></td><td><code>Escolares2026</code></td><td>Servicios Escolares</td></tr>
+    <tr><td><code>finanzas</code></td><td><code>Finanzas2026</code></td><td>Recursos Financieros</td></tr>
+</table>
+
+<!-- ================================================================== -->
+<h2 id="gestion">6. ServicioGestionTecNM</h2>
+
+<h3 id="codefirst">6.1 De Java a WSDL (code first)</h3>
+
+<p>Hay dos formas de construir un servicio SOAP: escribir primero el WSDL y generar el código (<em>contract first</em>), o escribir primero el código y dejar que la librería genere el WSDL (<em>code first</em>). El proyecto usa <b>code first</b> con <b>Metro</b>, la implementación de referencia de Jakarta XML Web Services (antes llamado JAX-WS). Se escriben anotaciones en una clase Java normal y Metro produce el WSDL de la sección 2.6.</p>
+
+<pre><code>@WebService(serviceName = "ServicioGestionTecNM", portName = "ServicioGestionTecNMPort",
+        name = "ServicioGestionTecNMPortType", targetNamespace = Ns.GESTION)
+@SOAPBinding(style = SOAPBinding.Style.DOCUMENT, use = SOAPBinding.Use.LITERAL,
+        parameterStyle = SOAPBinding.ParameterStyle.WRAPPED)
+@HandlerChain(file = "manejadores.xml")
+public class ServicioGestionTecNM {
+
+    @WebMethod(operationName = "ProcesarCalculoReinscripcion")
+    @WebResult(name = "ComprobantePago")
+    public ComprobantePago procesarCalculoReinscripcion(
+            @WebParam(name = "Credenciales", targetNamespace = Ns.GESTION, header = true) Credenciales credenciales,
+            @WebParam(name = "numeroControl") String numeroControl,
+            @WebParam(name = "materiasSeleccionadas") int materiasSeleccionadas,
+            @WebParam(name = "porcentajeBeca") double porcentajeBeca) throws ErrorServicio {
+        ...
+    }
+}</code></pre>
+
+<p>Correspondencia entre anotaciones y WSDL:</p>
+<div class="tabla-ancha">
+<table>
+    <tr><th>Anotación</th><th>Qué produce en el WSDL</th></tr>
+    <tr><td><code>@WebService(serviceName=...)</code></td><td><code>&lt;service name="ServicioGestionTecNM"&gt;</code></td></tr>
+    <tr><td><code>@WebService(portName=...)</code></td><td><code>&lt;port name="ServicioGestionTecNMPort"&gt;</code></td></tr>
+    <tr><td><code>@WebService(name=...)</code></td><td><code>&lt;portType name="ServicioGestionTecNMPortType"&gt;</code></td></tr>
+    <tr><td><code>@WebService(targetNamespace=...)</code></td><td><code>targetNamespace="http://tecnm.mx/servicios/gestion"</code></td></tr>
+    <tr><td><code>@SOAPBinding(DOCUMENT, LITERAL, WRAPPED)</code></td><td><code>style="document"</code>, <code>use="literal"</code> y elementos envoltorio</td></tr>
+    <tr><td><code>@WebMethod(operationName=...)</code></td><td>Una <code>&lt;operation&gt;</code> en portType y binding</td></tr>
+    <tr><td><code>@WebParam(name=...)</code></td><td>Un elemento hijo del envoltorio de entrada</td></tr>
+    <tr><td><code>@WebParam(header = true)</code></td><td>Una parte extra en <code>&lt;message&gt;</code> y un <code>&lt;soap:header&gt;</code> en el binding</td></tr>
+    <tr><td><code>@WebResult(name=...)</code></td><td>El elemento hijo del envoltorio de respuesta</td></tr>
+    <tr><td><code>throws ErrorServicio</code> (con <code>@WebFault</code>)</td><td><code>&lt;fault&gt;</code> en portType y binding, y el elemento <code>ErrorServicio</code> en el esquema</td></tr>
+    <tr><td><code>@HandlerChain</code></td><td>Nada visible en el WSDL; registra el manejador de autenticación</td></tr>
+</table>
+</div>
+
+<div class="nota"><b>Nota:</b> el parámetro <code>credenciales</code> nunca se usa dentro de los métodos. Existe solo para que el WSDL declare el <code>&lt;soap:header&gt;</code> y los clientes sepan que deben enviarlo. La verificación real ocurre antes, en el manejador (sección 6.4).</div>
+
+<h3 id="jaxb">6.2 Clases del modelo y JAXB</h3>
+
+<p><b>JAXB</b> (Jakarta XML Binding) convierte objetos Java a XML y viceversa. Metro lo usa para todos los parámetros y resultados. Las clases del paquete <code>mx.tecnm.gestion.modelo</code> son simples contenedores de datos:</p>
+
+<pre><code>@XmlAccessorType(XmlAccessType.FIELD)
+@XmlType(name = "Credenciales", propOrder = {"tokenAcceso"})
+public class Credenciales {
+
+    @XmlElement(name = "TokenAcceso", required = true)
+    public String tokenAcceso;
+}</code></pre>
+
+<ul>
+    <li><code>@XmlAccessorType(FIELD)</code>: JAXB lee y escribe los campos directamente; no hacen falta getters ni setters.</li>
+    <li><code>@XmlType(name, propOrder)</code>: nombre del <code>complexType</code> en el esquema y orden del <code>xs:sequence</code>.</li>
+    <li><code>@XmlElement(required = true)</code>: el elemento es obligatorio (sin <code>minOccurs="0"</code>).</li>
+    <li><code>@XmlElement(nillable = true)</code> en <code>promedio</code>: puede viajar como <code>&lt;promedio xsi:nil="true"/&gt;</code> cuando el alumno no tiene calificaciones.</li>
+    <li><code>@XmlSchemaType(name = "date")</code>: la fecha límite se publica como <code>xs:date</code> (solo fecha) y la emisión como <code>xs:dateTime</code>.</li>
+    <li><code>@XmlEnum</code> con <code>@XmlEnumValue("No autorizado")</code>: el enum de Java <code>NO_AUTORIZADO</code> viaja como el texto <code>No autorizado</code>.</li>
+</ul>
+
+<p><code>package-info.java</code> fija el espacio de nombres de todo el paquete:</p>
+<pre><code>// Sin esto JAXB colocaría los tipos complejos en un espacio de nombres derivado del paquete
+// (http://modelo.gestion.tecnm.mx/) y el WSDL importaría un segundo esquema.
+@XmlSchema(namespace = Ns.GESTION)
+package mx.tecnm.gestion.modelo;</code></pre>
+
+<p>Clases del modelo:</p>
+<table>
+    <tr><th>Clase</th><th>Uso</th></tr>
+    <tr><td><code>Credenciales</code></td><td>Contenido del encabezado: <code>TokenAcceso</code>.</td></tr>
+    <tr><td><code>TokenAcceso</code></td><td>Respuesta de autenticación: <code>token</code>, <code>usuario</code>, <code>departamento</code>, <code>expira</code>.</td></tr>
+    <tr><td><code>ResultadoRegistro</code></td><td><code>exito</code>, <code>codigoConfirmacion</code>, <code>mensaje</code> y una lista <code>error</code>.</td></tr>
+    <tr><td><code>ComprobantePago</code></td><td>Folio, alumno, fechas, materias, beca, promedio, <code>desglose</code>, <code>estatus</code>, <code>motivo</code>.</td></tr>
+    <tr><td><code>DesgloseCostos</code></td><td>Cuota base, materias incluidas y extra, costos, descuento, adeudos, total.</td></tr>
+    <tr><td><code>EstatusAutorizacion</code></td><td>Enum: Autorizado, No autorizado, En Proceso.</td></tr>
+    <tr><td><code>ListaMaterias</code>, <code>Materia</code>, <code>EstadoAprobacion</code></td><td>Historial académico.</td></tr>
+    <tr><td><code>InfoError</code></td><td><code>codigo</code> y <code>mensaje</code>; va dentro de <code>&lt;detail&gt;</code> de los Fault.</td></tr>
+    <tr><td><code>Ns</code></td><td>Constantes con las URI de los espacios de nombres.</td></tr>
+</table>
+
+<div class="aviso"><b>Advertencia:</b> JAXB no admite los <code>record</code> de Java, por eso estas clases usan campos públicos. Los <code>record</code> sí se usan en las capas de negocio y datos, que no se convierten a XML.</div>
+
+<h3 id="operaciones">6.3 Las cuatro operaciones</h3>
+
+<h4>AutenticarOperacion</h4>
+<table>
+    <tr><th>Entrada</th><td><code>usuario</code>, <code>clave</code></td></tr>
+    <tr><th>Salida</th><td><code>TokenAcceso</code>: token de 64 caracteres hexadecimales, usuario, departamento y fecha de expiración (8 horas)</td></tr>
+    <tr><th>Requiere token</th><td>No</td></tr>
+    <tr><th>Errores</th><td><code>CREDENCIALES_INVALIDAS</code>, <code>ERROR_BASE_DATOS</code></td></tr>
+</table>
+<p>Busca al usuario activo cuya clave coincide con el hash bcrypt. Si existe, genera 32 bytes aleatorios con <code>SecureRandom</code>, los convierte a hexadecimal y guarda el token en <code>seguridad.token</code> con <code>expira = now() + interval '8 hours'</code>.</p>
+
+<h4>RegistrarAlumnoYValidarXML</h4>
+<table>
+    <tr><th>Entrada</th><td><code>xmlAlumno</code>: el expediente completo como cadena de texto</td></tr>
+    <tr><th>Salida</th><td><code>ResultadoRegistro</code></td></tr>
+    <tr><th>Requiere token</th><td>Sí</td></tr>
+    <tr><th>Errores</th><td><code>ERROR_BASE_DATOS</code> como Fault; XML inválido y alumno duplicado se informan dentro de <code>ResultadoRegistro</code></td></tr>
+</table>
+<p>Pasos:</p>
+<ol>
+    <li>Valida la cadena contra <code>Alumno.xsd</code> (sección 6.5).</li>
+    <li>Si hay errores, responde <code>exito=false</code> con un <code>&lt;error&gt;</code> por cada problema, indicando línea y columna.</li>
+    <li>Si es válida, inserta el alumno. Si el número de control ya existe, PostgreSQL devuelve el código SQLState <code>23505</code> (violación de llave única) y se responde <code>exito=false</code> con el mensaje de duplicado.</li>
+    <li>Si se insertó, responde <code>exito=true</code> y un código de confirmación <code>REG-yyyyMMddHHmmss-númeroControl</code>.</li>
+</ol>
+<p>Un XML inválido no es un Fault porque no es una falla del servicio: el servicio funcionó y su respuesta es "este documento no cumple el esquema, por estas razones".</p>
+
+<h4>ProcesarCalculoReinscripcion</h4>
+<table>
+    <tr><th>Entrada</th><td><code>numeroControl</code>, <code>materiasSeleccionadas</code> (entero), <code>porcentajeBeca</code> (decimal)</td></tr>
+    <tr><th>Salida</th><td><code>ComprobantePago</code></td></tr>
+    <tr><th>Requiere token</th><td>Sí</td></tr>
+    <tr><th>Errores</th><td><code>ALUMNO_NO_ENCONTRADO</code>, <code>ERROR_BASE_DATOS</code></td></tr>
+</table>
+<p>Busca al alumno y su promedio, obtiene sus adeudos sin pagar, aplica la calculadora (sección 6.6), guarda el comprobante con un folio nuevo y lo devuelve. El comprobante se guarda aunque el estatus sea No autorizado, para que quede registro del intento.</p>
+
+<h4>ConsultarHistorialAcademico</h4>
+<table>
+    <tr><th>Entrada</th><td><code>numeroControl</code></td></tr>
+    <tr><th>Salida</th><td><code>ListaMaterias</code>: datos del alumno, promedio, conteo de acreditadas y no acreditadas, y una <code>materia</code> por calificación</td></tr>
+    <tr><th>Requiere token</th><td>Sí</td></tr>
+    <tr><th>Errores</th><td><code>ALUMNO_NO_ENCONTRADO</code>, <code>ERROR_BASE_DATOS</code></td></tr>
+</table>
+<p>Una materia con calificación de 70 o más es <code>Acreditado</code>; menor a 70 es <code>No acreditado</code>. El promedio se calcula en SQL con <code>avg</code>.</p>
+
+<h3 id="auth">6.4 Autenticación con SOAP Header</h3>
+
+<p>La práctica pide que el token viaje en el encabezado SOAP y que un token ausente o inválido produzca un <code>soap:Fault</code>. En lugar de repetir la verificación en cada método, se usa un <b>manejador</b> (<em>handler</em>): una clase que Metro ejecuta con cada mensaje <b>antes</b> de llamar al método de negocio.</p>
+
+<p><code>manejadores.xml</code> registra el manejador, y <code>@HandlerChain(file = "manejadores.xml")</code> lo asocia al servicio:</p>
+<pre><code>&lt;handler-chains xmlns="https://jakarta.ee/xml/ns/jakartaee"&gt;
+    &lt;handler-chain&gt;
+        &lt;handler&gt;
+            &lt;handler-name&gt;ManejadorAutenticacion&lt;/handler-name&gt;
+            &lt;handler-class&gt;mx.tecnm.gestion.seguridad.ManejadorAutenticacion&lt;/handler-class&gt;
+        &lt;/handler&gt;
+    &lt;/handler-chain&gt;
+&lt;/handler-chains&gt;</code></pre>
+
+<p>Lógica de <code>ManejadorAutenticacion.handleMessage</code>:</p>
+<pre><code>public boolean handleMessage(SOAPMessageContext contexto) {
+    boolean saliente = (Boolean) contexto.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY);
+    if (saliente) {
+        return true;                                    // las respuestas no se revisan
+    }
+    SOAPMessage mensaje = contexto.getMessage();
+    if ("AutenticarOperacion".equals(operacion(mensaje.getSOAPBody()))) {
+        return true;                                    // la única operación libre
+    }
+    String token = token(mensaje.getSOAPHeader())
+            .orElseThrow(() -&gt; rechazo("TOKEN_AUSENTE", "..."));
+    String usuario = seguridad.usuarioDelToken(token)
+            .orElseThrow(() -&gt; rechazo("TOKEN_INVALIDO", "..."));
+    return true;                                        // continuar hacia el método
+}</code></pre>
+
+<ol>
+    <li>El manejador se ejecuta tanto con mensajes de entrada como de salida; solo revisa los de entrada.</li>
+    <li>Obtiene el nombre de la operación del primer hijo del <code>Body</code> (gracias al estilo wrapped). Si es <code>AutenticarOperacion</code>, deja pasar.</li>
+    <li>Busca en el <code>Header</code> un elemento con QName <code>{http://tecnm.mx/servicios/gestion}Credenciales</code> y dentro un <code>TokenAcceso</code> no vacío. Si no lo encuentra, lanza un Fault <code>Client</code> con código <code>TOKEN_AUSENTE</code>.</li>
+    <li>Consulta <code>SELECT usuario FROM seguridad.token WHERE token = ? AND expira &gt; now()</code>. Si no hay fila, el token no existe o expiró: Fault <code>Client</code> con <code>TOKEN_INVALIDO</code>.</li>
+    <li>Si la base de datos falla, Fault <code>Server</code> con <code>ERROR_INTERNO</code>.</li>
+    <li>Al lanzar <code>SOAPFaultException</code>, Metro responde HTTP 500 con el Fault y el método de negocio nunca se ejecuta.</li>
+</ol>
+
+<p>El método <code>getHeaders()</code> devuelve el QName de <code>Credenciales</code>. Con eso el servidor declara que entiende ese encabezado. Si un cliente lo envía con <code>mustUnderstand="1"</code> (que significa "si no entiendes este encabezado, rechaza el mensaje"), Metro no responde con un Fault <code>MustUnderstand</code>.</p>
+
+<h3 id="validacion">6.5 Validación contra Alumno.xsd</h3>
+
+<p><code>ValidadorAlumnoXml</code> usa la API estándar <code>javax.xml.validation</code>. El esquema se compila una sola vez al crear el validador:</p>
+<pre><code>SchemaFactory fabrica = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
+fabrica.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+this.esquema = fabrica.newSchema(xsd);</code></pre>
+
+<p>En cada validación se crea un <code>Validator</code> con un <code>ErrorHandler</code> propio, el <code>Recolector</code>, que en lugar de detenerse en el primer error los acumula todos con su posición:</p>
+<pre><code>private static String formatear(SAXParseException e) {
+    return "Línea " + e.getLineNumber() + ", columna " + e.getColumnNumber() + ": " + e.getMessage();
+}</code></pre>
+
+<p>Así, un expediente con teléfono de 9 dígitos y carrera inválida devuelve dos mensajes, uno por cada problema. Los mensajes salen en español porque Tomcat arranca con <code>-Duser.language=es -Duser.country=MX</code>.</p>
+
+<h4>Protección contra XXE</h4>
+<p>XML permite declarar <b>entidades</b> en un <code>DOCTYPE</code>. Una entidad externa puede apuntar a un archivo del servidor:</p>
+<pre><code>&lt;!DOCTYPE a [ &lt;!ENTITY x SYSTEM "file:///etc/passwd"&gt; ]&gt;
+&lt;Alumno ...&gt;&lt;Nombre&gt;&amp;x;&lt;/Nombre&gt;...</code></pre>
+<p>Un analizador ingenuo leería el archivo y lo metería en el documento. Ese ataque se llama XXE (XML External Entity). El validador lo bloquea leyendo el XML con un lector que rechaza cualquier <code>DOCTYPE</code>:</p>
+<pre><code>fabrica.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+fabrica.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);</code></pre>
+<p>Además se deshabilita el acceso a DTD y esquemas externos con <code>ACCESS_EXTERNAL_DTD</code> y <code>ACCESS_EXTERNAL_SCHEMA</code>. Una de las pruebas JUnit envía exactamente un documento con <code>DOCTYPE</code> y comprueba que se rechaza.</p>
+
+<p>Si el documento es válido, se vuelve a leer con DOM para extraer los valores de cada campo y construir un <code>AlumnoNuevo</code>, aplicando el mismo colapso de espacios que hace <code>xs:token</code>.</p>
+
+<h3 id="calculo">6.6 Cálculo de reinscripción</h3>
+
+<p><code>CalculadoraReinscripcion.calcular</code> es una función pura: recibe datos y devuelve un resultado, sin tocar la base de datos. Eso permite probarla con JUnit sin servidor.</p>
+
+<table>
+    <tr><th>Regla</th><th>Valor</th></tr>
+    <tr><td>Cuota base</td><td>$2,000.00, incluye hasta 7 materias</td></tr>
+    <tr><td>Materia adicional</td><td>$400.00 cada una a partir de la octava</td></tr>
+    <tr><td>Materias permitidas</td><td>de 1 a 9</td></tr>
+    <tr><td>Beca</td><td>de 0 % a 100 %, se aplica solo a la cuota base</td></tr>
+    <tr><td>Adeudos sin pagar</td><td>se suman al total</td></tr>
+    <tr><td>Fecha límite de pago</td><td>fecha de emisión más 10 días</td></tr>
+</table>
+
+<p>Fórmula:</p>
+<pre><code>materiasExtra   = max(0, materias - 7)
+costoExtra      = 400 × materiasExtra
+descuentoBeca   = 2000 × beca / 100
+total           = 2000 + costoExtra - descuentoBeca + suma(adeudos sin pagar)</code></pre>
+
+<p>Estatus, evaluado en este orden (el primero que se cumple gana):</p>
+<ol>
+    <li><span class="no">No autorizado</span>: materias fuera de 1 a 9 o beca fuera de 0 a 100. En este caso el desglose va en ceros.</li>
+    <li><span class="no">No autorizado</span>: el alumno tiene al menos un adeudo sin pagar cuya fecha de vencimiento ya pasó. El desglose sí se calcula.</li>
+    <li><span class="pendiente">En Proceso</span>: se pidió beca (mayor a 0) y el promedio es menor a 85 o no existe. La beca queda sujeta a revisión.</li>
+    <li><span class="ok">Autorizado</span>: en cualquier otro caso.</li>
+</ol>
+
+<p>Ejemplos con los datos de prueba:</p>
+<div class="tabla-ancha">
+<table>
+    <tr><th>Alumno</th><th>Materias</th><th>Beca</th><th>Cálculo</th><th>Total</th><th>Estatus</th></tr>
+    <tr><td><code>22670101</code></td><td class="num">8</td><td class="num">50 %</td><td>2000 + 400 − 1000</td><td class="num">$1,400.00</td><td class="ok">Autorizado</td></tr>
+    <tr><td><code>23670215</code></td><td class="num">5</td><td class="num">0 %</td><td>2000 + 150 (adeudo no vencido)</td><td class="num">$2,150.00</td><td class="ok">Autorizado</td></tr>
+    <tr><td><code>23670230</code></td><td class="num">6</td><td class="num">0 %</td><td>2000 + 120</td><td class="num">$2,120.00</td><td class="no">No autorizado (adeudo vencido)</td></tr>
+    <tr><td><code>22670102</code></td><td class="num">6</td><td class="num">30 %</td><td>2000 − 600</td><td class="num">$1,400.00</td><td class="pendiente">En Proceso (promedio 78)</td></tr>
+    <tr><td><code>25670401</code></td><td class="num">6</td><td class="num">20 %</td><td>2000 − 400</td><td class="num">$1,600.00</td><td class="pendiente">En Proceso (sin promedio)</td></tr>
+    <tr><td><code>24670310</code></td><td class="num">9</td><td class="num">100 %</td><td>2000 + 800 − 2000</td><td class="num">$800.00</td><td class="ok">Autorizado</td></tr>
+    <tr><td>cualquiera</td><td class="num">10</td><td>cualquiera</td><td>datos inválidos</td><td class="num">$0.00</td><td class="no">No autorizado</td></tr>
+</table>
+</div>
+
+<div class="nota"><b>Nota:</b> el dinero se calcula con <code>BigDecimal</code> y no con <code>double</code>. Un <code>double</code> no puede representar exactamente valores como 0.1, y en cálculos monetarios aparecen errores de redondeo. El porcentaje de beca llega como <code>double</code> (así lo define el WSDL) y se convierte a <code>BigDecimal</code> antes de operar, redondeando a dos decimales.</div>
+
+<h3 id="datos">6.7 Acceso a datos</h3>
+
+<p>Las clases del paquete <code>datos</code> ejecutan SQL con JDBC:</p>
+<table>
+    <tr><th>Clase</th><th>Responsabilidad</th></tr>
+    <tr><td><code>BaseDatos</code></td><td>Obtiene conexiones del pool de Tomcat buscando <code>java:comp/env/jdbc/tecnm</code> por JNDI.</td></tr>
+    <tr><td><code>RepositorioSeguridad</code></td><td>Autenticar y emitir token; obtener el usuario de un token vigente.</td></tr>
+    <tr><td><code>RepositorioAlumnos</code></td><td>Insertar alumno, buscarlo con su promedio, leer su historial.</td></tr>
+    <tr><td><code>RepositorioFinanzas</code></td><td>Leer adeudos sin pagar, guardar comprobantes con folio.</td></tr>
+</table>
+<p>Todas las consultas usan <code>PreparedStatement</code> con parámetros <code>?</code>. Los valores se envían separados del texto SQL, así que un número de control como <code>' OR 1=1 --</code> se trata como texto y no puede alterar la consulta (inyección SQL).</p>
+
+<h3 id="errores">6.8 Errores y soap:Fault</h3>
+
+<p>Hay dos fuentes de Fault en el servicio de gestión:</p>
+<ol>
+    <li><b>Fault declarado</b> (<code>ErrorServicio</code>). Es una excepción Java anotada con <code>@WebFault</code>. Como los métodos la declaran en su <code>throws</code>, aparece en el WSDL. Su detalle es un <code>&lt;tns:ErrorServicio&gt;</code> con <code>codigo</code> y <code>mensaje</code>, y su <code>faultcode</code> es <code>Server</code>, que es lo que Metro asigna a las excepciones de aplicación.</li>
+    <li><b>Fault del manejador</b>. Se construye a mano con <code>SOAPFactory</code>. Su <code>faultcode</code> es <code>Client</code> y su detalle es <code>&lt;tec:ErrorAutenticacion&gt;</code>.</li>
+</ol>
+
+<table>
+    <tr><th>Código</th><th>Origen</th><th>Cuándo</th></tr>
+    <tr><td><code>CREDENCIALES_INVALIDAS</code></td><td>ErrorServicio</td><td>Usuario o clave incorrectos, o cuenta inactiva.</td></tr>
+    <tr><td><code>ALUMNO_NO_ENCONTRADO</code></td><td>ErrorServicio</td><td>El número de control no existe.</td></tr>
+    <tr><td><code>ERROR_BASE_DATOS</code></td><td>ErrorServicio</td><td>Falló una consulta SQL. El detalle técnico va al log de Tomcat, no al cliente.</td></tr>
+    <tr><td><code>TOKEN_AUSENTE</code></td><td>Manejador, <code>Client</code></td><td>No hay encabezado <code>Credenciales</code> o el token está vacío.</td></tr>
+    <tr><td><code>TOKEN_INVALIDO</code></td><td>Manejador, <code>Client</code></td><td>El token no existe o ya expiró.</td></tr>
+    <tr><td><code>ERROR_INTERNO</code></td><td>Manejador, <code>Server</code></td><td>No se pudo consultar la tabla de tokens.</td></tr>
+</table>
+
+<h3 id="config-gestion">6.9 Archivos de configuración</h3>
+
+<h4>web.xml</h4>
+<p>Descriptor de la aplicación web. Hace cuatro cosas:</p>
+<ul>
+    <li>Registra <code>WSServletContextListener</code>, que al arrancar la aplicación lee <code>sun-jaxws.xml</code> y prepara los endpoints.</li>
+    <li>Registra <code>WSServlet</code> en la ruta <code>/ServicioGestionTecNM</code>.</li>
+    <li>Activa <code>CorsFilter</code> de Tomcat (ver sección 9.1).</li>
+    <li>Declara <code>resource-ref jdbc/tecnm</code>, la referencia al pool de conexiones.</li>
+</ul>
+
+<h4>sun-jaxws.xml</h4>
+<pre><code>&lt;endpoints xmlns="http://java.sun.com/xml/ns/jax-ws/ri/runtime" version="2.0"&gt;
+    &lt;endpoint name="ServicioGestionTecNM"
+              implementation="mx.tecnm.gestion.ServicioGestionTecNM"
+              url-pattern="/ServicioGestionTecNM"/&gt;
+&lt;/endpoints&gt;</code></pre>
+<p>Le dice a Metro qué clase atiende cada URL. La URL completa resulta de la ruta del WAR (<code>/servicio-gestion</code>) más este patrón.</p>
+
+<h4>Fuera del repositorio, en Tomcat</h4>
+<table>
+    <tr><th>Archivo</th><th>Contenido</th></tr>
+    <tr><td><code>conf/context.xml</code></td><td>El <code>&lt;Resource name="jdbc/tecnm"&gt;</code> con URL <code>jdbc:postgresql://localhost:5432/tecnm</code>, usuario <code>tecnm_app</code> y su contraseña. Lo comparten ambos servicios.</td></tr>
+    <tr><td><code>lib/postgresql-42.7.15.jar</code></td><td>El driver JDBC. Va en Tomcat y no en el WAR porque lo usa el pool, que pertenece a Tomcat.</td></tr>
+    <tr><td><code>bin/setenv.sh</code></td><td>Usa el JDK 25, fija el idioma español y activa <code>HttpAdapter.dump=true</code>, que imprime cada mensaje SOAP en <code>logs/catalina.out</code>.</td></tr>
+</table>
+
+<!-- ================================================================== -->
+<h2 id="catalogo">7. ServicioCatalogoUDDI</h2>
+
+<p>Es un segundo servicio SOAP, construido igual que el de gestión (Metro, code first, Document/Literal wrapped), con espacio de nombres <code>http://tecnm.mx/servicios/catalogo</code>. No exige token.</p>
+
+<h3>Modelo</h3>
+<p>Cada servicio se devuelve como un <code>ServicioRegistrado</code> con sus tres páginas:</p>
+<pre><code>&lt;servicio&gt;
+  &lt;paginasBlancas&gt;
+    &lt;entityKey&gt;uddi:...&lt;/entityKey&gt;
+    &lt;departamento&gt;Centro de Cómputo, TecNM campus Iguala&lt;/departamento&gt;
+    &lt;contactoNombre&gt;...&lt;/contactoNombre&gt; &lt;contactoCorreo&gt;...&lt;/contactoCorreo&gt; ...
+  &lt;/paginasBlancas&gt;
+  &lt;paginasAmarillas&gt;
+    &lt;serviceKey&gt;uddi:...&lt;/serviceKey&gt;
+    &lt;nombreServicio&gt;ServicioGestionTecNM&lt;/nombreServicio&gt;
+    &lt;descripcion&gt;...&lt;/descripcion&gt;
+    &lt;categoria&gt;Control Escolar&lt;/categoria&gt;
+    &lt;categoria&gt;Finanzas&lt;/categoria&gt;
+  &lt;/paginasAmarillas&gt;
+  &lt;paginaVerde&gt;
+    &lt;bindingKey&gt;uddi:...&lt;/bindingKey&gt;
+    &lt;urlWsdl&gt;http://192.168.1.65:8080/servicio-gestion/ServicioGestionTecNM?wsdl&lt;/urlWsdl&gt;
+    &lt;version&gt;1.0&lt;/version&gt;
+    &lt;activo&gt;true&lt;/activo&gt;
+    &lt;fechaRegistro&gt;...&lt;/fechaRegistro&gt;
+  &lt;/paginaVerde&gt;
+&lt;/servicio&gt;</code></pre>
+<p>Las llaves son UUID generados por PostgreSQL y se publican con el prefijo <code>uddi:</code>, como en UDDI v3.</p>
+
+<h3>Operaciones</h3>
+<div class="tabla-ancha">
+<table>
+    <tr><th>Operación</th><th>Entrada</th><th>Salida</th><th>Descripción</th></tr>
+    <tr><td><code>ListarCategorias</code></td><td>ninguna</td><td>lista de <code>categoria</code></td><td>Todas las categorías registradas.</td></tr>
+    <tr><td><code>BuscarPorCategoria</code></td><td><code>categoria</code></td><td>lista de <code>servicio</code></td><td>Servicios de esa categoría, cada uno solo con su página verde <b>vigente</b>. Es la que usan los clientes para descubrir.</td></tr>
+    <tr><td><code>ObtenerDetalleServicio</code></td><td><code>nombreServicio</code></td><td><code>servicio</code></td><td>Un servicio con <b>todas</b> sus páginas verdes, incluidas las retiradas (historial).</td></tr>
+    <tr><td><code>ActualizarEndpoint</code></td><td><code>nombreServicio</code>, <code>urlWsdl</code>, <code>version</code></td><td><code>servicio</code></td><td>Publica una nueva ubicación y la marca como la única vigente.</td></tr>
+</table>
+</div>
+
+<h3>ActualizarEndpoint paso a paso</h3>
+<ol>
+    <li>Verifica que la versión no esté vacía (<code>VERSION_VACIA</code>).</li>
+    <li>Verifica que la URL sea <code>http</code> o <code>https</code> y tenga host (<code>URL_INVALIDA</code>).</li>
+    <li>Descarga la URL con un tiempo límite de 5 segundos. Si no responde HTTP 200 o el contenido no contiene <code>definitions</code> (el elemento raíz de un WSDL), rechaza con <code>WSDL_NO_DISPONIBLE</code>. Así el catálogo nunca entrega a los clientes una dirección que no funciona.</li>
+    <li>En una sola transacción: desactiva el binding vigente del servicio e inserta el nuevo como activo. Si esa URL ya existía, la reactiva y actualiza su versión (<code>INSERT ... ON CONFLICT DO UPDATE</code>).</li>
+    <li>Devuelve el servicio con todas sus páginas verdes.</li>
+</ol>
+<p>Otros códigos de error: <code>CATEGORIA_VACIA</code>, <code>SERVICIO_NO_REGISTRADO</code>, <code>ERROR_BASE_DATOS</code>, todos en un Fault <code>ErrorCatalogo</code>.</p>
+
+<!-- ================================================================== -->
+<h2 id="descubrimiento">8. Descubrimiento dinámico</h2>
+
+<p>Ambos clientes siguen el mismo procedimiento. Solo conocen tres datos, en su <code>config.json</code>:</p>
+<pre><code>{
+  "catalogoWsdl": "http://192.168.1.65:8080/servicio-catalogo/ServicioCatalogoUDDI?wsdl",
+  "categoria": "Control Escolar",
+  "servicio": "ServicioGestionTecNM"
+}</code></pre>
+<p>(El cliente de Python usa la categoría <code>"Finanzas"</code>.)</p>
+
+<ol>
+    <li>Descargar el WSDL del catálogo y leer de su <code>&lt;soap:address&gt;</code> el endpoint del catálogo.</li>
+    <li>Invocar <code>BuscarPorCategoria</code> con la categoría configurada.</li>
+    <li>De los servicios devueltos, elegir el que se llama <code>ServicioGestionTecNM</code>.</li>
+    <li>Tomar su página verde con <code>activo = true</code> y leer <code>urlWsdl</code>.</li>
+    <li>Descargar ese WSDL y leer su <code>&lt;soap:address location&gt;</code>: ese es el endpoint al que se enviarán las operaciones.</li>
+</ol>
+
+<h3>Cambio de endpoint y reintento</h3>
+<p>Si el servicio de gestión se mueve (por ejemplo, a otra instancia de Tomcat en el puerto 8081):</p>
+<ol>
+    <li>Se despliega el servicio en la nueva ubicación.</li>
+    <li>Se invoca <code>ActualizarEndpoint</code> con la nueva URL del WSDL y una versión nueva (por ejemplo 1.1). El cliente web tiene un formulario para hacerlo.</li>
+    <li>Se retira el servicio de la ubicación anterior.</li>
+    <li>La siguiente llamada de un cliente a la dirección anterior falla <b>en el transporte</b>: conexión rechazada o HTTP 404.</li>
+    <li>El cliente detecta que es un error de transporte (no un Fault), vuelve a consultar el catálogo, obtiene la nueva dirección y repite la llamada una vez.</li>
+</ol>
+<p>Un <code>soap:Fault</code> no provoca reintento: si el servidor respondió con un Fault, el servidor está vivo y el problema está en la petición.</p>
+
+<!-- ================================================================== -->
+<h2 id="clientes">9. Clientes</h2>
+
+<h3 id="web">9.1 Cliente web (JavaScript)</h3>
+
+<p>Es una página HTML con JavaScript que corre en el navegador. Se empaqueta como WAR solo para que Tomcat la sirva en <code>/cliente-escolar/</code>; no tiene código de servidor.</p>
+
+<p>No existe una librería SOAP madura para navegador, así que <code>js/soap.js</code> implementa lo mínimo con dos herramientas que el navegador ya trae: <code>fetch</code> para HTTP y <code>DOMParser</code> para XML.</p>
+
+<h4>soap.js</h4>
+<dl>
+    <dt><code>cargarWsdl(url)</code></dt>
+    <dd>Descarga el WSDL, verifica que la raíz sea <code>{http://schemas.xmlsoap.org/wsdl/}definitions</code> y extrae: el <code>targetNamespace</code>, el endpoint de <code>&lt;soap:address&gt;</code>, y para cada operación del binding su <code>soapAction</code> y su encabezado. El encabezado se resuelve siguiendo <code>soap:header message="tns:..." part="Credenciales"</code> hasta el <code>&lt;message&gt;</code> y su <code>&lt;part element="tns:Credenciales"&gt;</code>, lo que da el QName del elemento a enviar.</dd>
+    <dt><code>invocar(servicio, operacion, parametros, encabezado)</code></dt>
+    <dd>Arma el sobre como texto (Document/Literal wrapped: un elemento con el nombre de la operación y los parámetros como hijos), lo envía con <code>POST</code> y analiza la respuesta. Si el <code>Body</code> contiene un <code>Fault</code>, lanza <code>ErrorSoap</code> con <code>faultcode</code>, <code>faultstring</code> y el <code>codigo</code> del detalle. Si la red falla o el código HTTP no es 200 ni 500, lanza <code>ErrorTransporte</code>.</dd>
+    <dt><code>escaparXml(texto)</code></dt>
+    <dd>Reemplaza <code>&amp; &lt; &gt; " '</code> por sus entidades. Todo valor que entra al sobre pasa por aquí, incluido el expediente de alumno completo.</dd>
+    <dt><code>bitacora</code></dt>
+    <dd>Guarda la última petición y respuesta para el inspector de mensajes de la página.</dd>
+</dl>
+
+<h4>app.js</h4>
+<ul>
+    <li><code>descubrir()</code>: el procedimiento de la sección 8.</li>
+    <li><code>llamarGestion()</code>: invoca y, ante <code>ErrorTransporte</code>, redescubre y reintenta una vez.</li>
+    <li><code>encabezado()</code>: arma <code>&lt;h:Credenciales xmlns:h="..."&gt;&lt;TokenAcceso&gt;...&lt;/TokenAcceso&gt;&lt;/h:Credenciales&gt;</code> con el nombre y espacio de nombres leídos del WSDL, no escritos a mano. Tiene tres modos para la demostración: token válido, sin encabezado (provoca <code>TOKEN_AUSENTE</code>) y token de 64 ceros (provoca <code>TOKEN_INVALIDO</code>).</li>
+    <li>Pestañas: sesión, registro de alumno (formulario que genera el XML, editable antes de enviar), historial, catálogo (tarjetas con las tres páginas y formulario de <code>ActualizarEndpoint</code>).</li>
+    <li>El token se guarda en <code>sessionStorage</code> del navegador, que se borra al cerrar la pestaña.</li>
+</ul>
+
+<h4>CORS</h4>
+<p>Un navegador no deja que una página de un origen (esquema, host y puerto) haga peticiones a otro origen salvo que el servidor lo autorice. Si el servicio se muda al puerto 8081 y la página sigue en el 8080, son orígenes distintos. Además, un <code>POST</code> con <code>Content-Type: text/xml</code> y encabezado <code>SOAPAction</code> obliga al navegador a enviar antes una petición <code>OPTIONS</code> de verificación. El <code>CorsFilter</code> configurado en ambos <code>web.xml</code> responde a esa verificación permitiendo cualquier origen, los métodos <code>GET, POST, OPTIONS</code> y los encabezados <code>Content-Type</code> y <code>SOAPAction</code>.</p>
+
+<h3 id="python">9.2 Cliente de finanzas (Python)</h3>
+
+<p>Aplicación de escritorio con <b>Tkinter</b> (la librería gráfica incluida en Python) que usa <b>zeep</b> para SOAP. A diferencia del cliente web, zeep lee el WSDL completo y construye automáticamente un objeto con un método por operación; no hay que escribir XML a mano.</p>
+
+<pre><code>cliente = Client(url_wsdl, transport=self.transporte, settings=self.ajustes, plugins=[self.historial])
+comprobante = cliente.service.ProcesarCalculoReinscripcion(
+    numeroControl="22670101", materiasSeleccionadas=8, porcentajeBeca=50,
+    _soapheaders={"Credenciales": {"TokenAcceso": token}})
+print(comprobante.desglose.total)   # Decimal('1400.00')</code></pre>
+
+<h4>servicios.py</h4>
+<dl>
+    <dt><code>cargar_config()</code></dt>
+    <dd>Lee <code>config.json</code>. La variable de entorno <code>TECNM_CATALOGO_WSDL</code> puede sustituir la URL del catálogo, útil para probar desde otra máquina.</dd>
+    <dt><code>ClienteFinanzas.descubrir()</code></dt>
+    <dd>Crea un cliente zeep del catálogo, llama <code>BuscarPorCategoria(categoria="Finanzas")</code>, elige la página verde activa y crea un cliente zeep del servicio de gestión con esa URL. El endpoint real se lee de <code>self.gestion.service._binding_options["address"]</code>, que zeep tomó del <code>soap:address</code>.</dd>
+    <dt><code>_invocar()</code></dt>
+    <dd>Llama a la operación con el encabezado. Un <code>zeep.exceptions.Fault</code> se convierte en <code>ErrorServicio</code> (con <code>codigo</code> leído del detalle) y no se reintenta. Un <code>ConnectionError</code> o <code>TransportError</code> provoca un redescubrimiento y un segundo intento.</dd>
+    <dt><code>HistoryPlugin</code></dt>
+    <dd>Plugin de zeep que conserva el último sobre enviado y recibido; la ventana lo muestra en el inspector.</dd>
+    <dt><code>Settings(strict=True)</code></dt>
+    <dd>zeep exige que las respuestas cumplan el esquema del WSDL; una respuesta mal formada produce error en lugar de datos incompletos.</dd>
+</dl>
+
+<p>zeep agrega por su cuenta encabezados WS Addressing (<code>wsa:Action</code>, <code>wsa:MessageID</code>, <code>wsa:To</code>) porque el WSDL de Metro contiene atributos <code>wsam:Action</code>. El servidor no tiene WS Addressing habilitado y los ignora, porque no llevan <code>mustUnderstand</code>.</p>
+
+<h4>app.py</h4>
+<p>La ventana tiene: panel de enlace (catálogo, WSDL, endpoint y versión descubiertos, con botón para redescubrir), sesión con los mismos tres modos de encabezado del cliente web, formulario de reinscripción, comprobante con tabla de desglose y estatus en color, lista de comprobantes emitidos en la sesión e inspector de mensajes SOAP. Cada llamada pasa por <code>_ejecutar()</code>, que muestra el cursor de espera, convierte un <code>ErrorServicio</code> en un cuadro de diálogo con el <code>faultcode</code> y el código de negocio, distingue la falta de conexión de los demás errores y al final actualiza el inspector y el panel de enlace.</p>
+
+<!-- ================================================================== -->
+<h2 id="despliegue">10. Construcción y despliegue</h2>
+
+<h3>Maven</h3>
+<p>Maven compila, prueba y empaqueta los proyectos Java. El <code>pom.xml</code> raíz es un proyecto <b>padre</b> que no produce nada por sí mismo: lista los módulos (<code>servicio-gestion</code>, <code>servicio-catalogo</code>, <code>cliente-escolar-web</code>) y fija en un solo lugar las versiones de las dependencias:</p>
+<table>
+    <tr><th>Dependencia o plugin</th><th>Versión</th><th>Uso</th></tr>
+    <tr><td><code>com.sun.xml.ws:jaxws-rt</code></td><td>4.0.5</td><td>Metro: SOAP, WSDL, JAXB, SAAJ. Va dentro de cada WAR.</td></tr>
+    <tr><td><code>org.postgresql:postgresql</code></td><td>42.7.15</td><td>Driver JDBC, con alcance <code>provided</code> porque Tomcat ya lo tiene.</td></tr>
+    <tr><td><code>org.junit:junit-bom</code></td><td>6.1.3</td><td>Pruebas unitarias.</td></tr>
+    <tr><td><code>maven-enforcer-plugin</code></td><td>3.7.0</td><td>Detiene la compilación si no se usa Java 25.</td></tr>
+</table>
+<p>Compilar, probar y empaquetar todo desde la carpeta <code>dos/</code>:</p>
+<pre><code>JAVA_HOME=/home/marco/Dev/JDKs/jdk-25.0.5+8 mvn package</code></pre>
+<p>Resultado: <code>servicio-gestion/target/servicio-gestion.war</code>, <code>servicio-catalogo/target/servicio-catalogo.war</code> y <code>cliente-escolar-web/target/cliente-escolar.war</code>.</p>
+
+<h3>Base de datos (una sola vez)</h3>
+<pre><code>docker start postgres
+docker exec -i postgres psql -U postgres -d postgres -v clave_app='LA_CLAVE' &lt; db/01_base.sql
+docker exec -i postgres psql -U tecnm_app -d tecnm &lt; db/02_esquema.sql
+docker exec -i postgres psql -U tecnm_app -d tecnm -v host=192.168.1.65 &lt; db/03_datos.sql</code></pre>
+<p><code>host</code> es la IP con la que los clientes llegan a Tomcat; con ella se escriben las URL de las páginas verdes. Si la IP de la máquina cambia, hay que actualizar esas filas y los dos <code>config.json</code>.</p>
+
+<h3>Tomcat</h3>
+<pre><code>cp servicio-gestion/target/servicio-gestion.war \
+   servicio-catalogo/target/servicio-catalogo.war \
+   cliente-escolar-web/target/cliente-escolar.war \
+   /home/marco/Downloads/apache-tomcat-11.0.29/webapps/
+
+/home/marco/Downloads/apache-tomcat-11.0.29/bin/startup.sh     # arrancar
+/home/marco/Downloads/apache-tomcat-11.0.29/bin/shutdown.sh    # detener
+tail -f /home/marco/Downloads/apache-tomcat-11.0.29/logs/catalina.out</code></pre>
+<p>Con Tomcat encendido, copiar un WAR nuevo encima del anterior lo vuelve a desplegar automáticamente.</p>
+
+<h3>Cliente de Python</h3>
+<pre><code>cd cliente-finanzas-py
+.venv/bin/python app.py</code></pre>
+<p>El entorno virtual <code>.venv</code> ya tiene zeep 4.3.3 y lxml 6.2.0. Si hubiera que recrearlo: <code>python3.14 -m venv .venv</code> y <code>.venv/bin/pip install -r requirements.txt</code>.</p>
+
+<!-- ================================================================== -->
+<h2 id="pruebas">11. Pruebas</h2>
+
+<h3>JUnit</h3>
+<p>22 pruebas en <code>servicio-gestion/src/test/java</code>, que no necesitan base de datos ni servidor:</p>
+<ul>
+    <li><code>CalculadoraReinscripcionTest</code> (11): carga normal sin beca ni adeudos, materias extra a $400, beca solo sobre la cuota base, beca con promedio menor a 85, beca sin promedio, promedio bajo sin beca, adeudo no vencido sumado al total, adeudo vencido, adeudo que vence hoy (no está vencido), materias fuera de rango, beca fuera de rango.</li>
+    <li><code>ValidadorAlumnoXmlTest</code> (11): expediente válido, apellido materno opcional, semestre fuera de rango, carrera no permitida, número de control con formato incorrecto, elemento obligatorio faltante, orden incorrecto, sin espacio de nombres, XML mal formado, <code>DOCTYPE</code> rechazado (XXE), cadena vacía.</li>
+</ul>
+<pre><code>JAVA_HOME=/home/marco/Dev/JDKs/jdk-25.0.5+8 mvn -pl servicio-gestion test</code></pre>
+
+<h3>Prueba con curl</h3>
+<p>Para ver el protocolo sin ningún cliente, se puede enviar un sobre escrito a mano:</p>
+<pre><code>curl -s http://192.168.1.65:8080/servicio-gestion/ServicioGestionTecNM \
+  -H 'Content-Type: text/xml; charset=utf-8' -H 'SOAPAction: ""' \
+  -d '&lt;soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
+                        xmlns:tns="http://tecnm.mx/servicios/gestion"&gt;
+        &lt;soapenv:Body&gt;
+          &lt;tns:AutenticarOperacion&gt;
+            &lt;usuario&gt;escolares&lt;/usuario&gt;&lt;clave&gt;Escolares2026&lt;/clave&gt;
+          &lt;/tns:AutenticarOperacion&gt;
+        &lt;/soapenv:Body&gt;
+      &lt;/soapenv:Envelope&gt;'</code></pre>
+
+<h3>Escenarios manuales</h3>
+<table>
+    <tr><th>Cliente</th><th>Acción</th><th>Resultado esperado</th></tr>
+    <tr><td>Web</td><td>Iniciar sesión con <code>escolares</code> / <code>Escolares2026</code></td><td>Token de 64 caracteres y expiración a 8 horas.</td></tr>
+    <tr><td>Web</td><td>Registrar un alumno nuevo válido</td><td>Código <code>REG-...</code>.</td></tr>
+    <tr><td>Web</td><td>Registrar el mismo número de control otra vez</td><td>Mensaje de alumno duplicado.</td></tr>
+    <tr><td>Web</td><td>Registrar con teléfono de 9 dígitos y carrera <code>XYZ</code></td><td>Lista de errores del XSD con línea y columna.</td></tr>
+    <tr><td>Web</td><td>Historial de <code>22670102</code></td><td>8 materias, una no acreditada, promedio 78.</td></tr>
+    <tr><td>Web</td><td>Modo de encabezado "ausente"</td><td>Fault <code>Client</code>, <code>TOKEN_AUSENTE</code>.</td></tr>
+    <tr><td>Web</td><td>Modo de encabezado "inválido"</td><td>Fault <code>Client</code>, <code>TOKEN_INVALIDO</code>.</td></tr>
+    <tr><td>Python</td><td>Iniciar sesión con <code>finanzas</code> / <code>Finanzas2026</code> y probar la tabla de la sección 6.6</td><td>Los totales y estatus de esa tabla.</td></tr>
+    <tr><td>Python</td><td>Número de control inexistente</td><td>Fault <code>ALUMNO_NO_ENCONTRADO</code>.</td></tr>
+</table>
+
+<h3>SoapUI y Wireshark</h3>
+<p><code>soapui/TecNM-soapui-project.xml</code> contiene 5 casos de prueba con 26 peticiones y 71 aserciones. Un paso de transferencia de propiedades copia el token de la respuesta de <code>AutenticarOperacion</code> (XPath <code>//*:TokenAcceso/token</code>) a las peticiones siguientes. Wireshark se usó para capturar el tráfico HTTP real entre cliente y servidor y mostrar que el sobre SOAP viaja como texto plano.</p>
+
+<!-- ================================================================== -->
+<h2 id="recorrido">12. Recorrido completo de una petición</h2>
+
+<p>Qué ocurre cuando el usuario de finanzas pulsa "Generar comprobante" para <code>22670101</code> con 8 materias y 50 % de beca:</p>
+<ol>
+    <li><b>Cliente.</b> Si todavía no hay enlace, <code>descubrir()</code> consulta el catálogo y obtiene la URL del WSDL de gestión (sección 8).</li>
+    <li><b>Cliente.</b> zeep arma el sobre: el <code>Body</code> con <code>&lt;tns:ProcesarCalculoReinscripcion&gt;</code> y sus tres hijos; el <code>Header</code> con <code>&lt;Credenciales&gt;&lt;TokenAcceso&gt;</code>.</li>
+    <li><b>Red.</b> <code>POST</code> HTTP al endpoint declarado en <code>soap:address</code>.</li>
+    <li><b>Tomcat.</b> La ruta <code>/servicio-gestion</code> corresponde al WAR de gestión; <code>/ServicioGestionTecNM</code> corresponde a <code>WSServlet</code>.</li>
+    <li><b>Metro.</b> Analiza el XML y lo convierte en un mensaje SOAP en memoria.</li>
+    <li><b>Manejador.</b> <code>ManejadorAutenticacion</code> confirma que la operación no es <code>AutenticarOperacion</code>, extrae el token y verifica en <code>seguridad.token</code> que exista y no haya expirado.</li>
+    <li><b>Metro.</b> Con JAXB convierte los hijos del envoltorio en argumentos Java: <code>"22670101"</code>, <code>8</code>, <code>50.0</code>. Llama a <code>procesarCalculoReinscripcion</code>.</li>
+    <li><b>Servicio.</b> Busca al alumno y su promedio (92.00), sus adeudos sin pagar (ninguno), calcula con <code>CalculadoraReinscripcion</code> (total 1400.00, Autorizado) y guarda el comprobante con folio <code>REI-2026-000001</code>.</li>
+    <li><b>Metro.</b> Con JAXB convierte el <code>ComprobantePago</code> en XML, lo envuelve en <code>ProcesarCalculoReinscripcionResponse</code> y en un sobre, y responde HTTP 200.</li>
+    <li><b>Cliente.</b> zeep valida la respuesta contra el esquema del WSDL y la convierte en un objeto Python. La ventana muestra el desglose, el estatus en verde y el XML en el inspector.</li>
+</ol>
+<p>Si en el paso 6 el token no fuera válido, el flujo se corta ahí: el manejador lanza el Fault, Metro responde HTTP 500, y zeep lanza <code>zeep.exceptions.Fault</code>, que la ventana muestra como error.</p>
+
+<!-- ================================================================== -->
+<h2 id="glosario">13. Glosario</h2>
+<dl>
+    <dt>Binding (WSDL)</dt><dd>Sección que asocia las operaciones abstractas a un protocolo concreto (SOAP sobre HTTP) y define qué va en el cuerpo y qué en el encabezado.</dd>
+    <dt>Binding template (UDDI)</dt><dd>Página verde: la ubicación técnica de una versión de un servicio.</dd>
+    <dt>Bien formado</dt><dd>XML que cumple la sintaxis. No implica que sea válido.</dd>
+    <dt>Code first</dt><dd>Escribir el código y generar el WSDL a partir de él.</dd>
+    <dt>CORS</dt><dd>Mecanismo con el que un servidor autoriza a páginas de otros orígenes a llamarlo desde el navegador.</dd>
+    <dt>Document/Literal wrapped</dt><dd>Estilo SOAP en el que el cuerpo es un único elemento con el nombre de la operación que envuelve los parámetros, descrito literalmente por un XSD.</dd>
+    <dt>Endpoint</dt><dd>URL a la que se envían los mensajes SOAP de un servicio.</dd>
+    <dt>Envelope</dt><dd>Elemento raíz de todo mensaje SOAP.</dd>
+    <dt>Fault</dt><dd>Respuesta SOAP que indica un error, con <code>faultcode</code>, <code>faultstring</code> y <code>detail</code>.</dd>
+    <dt>Handler (manejador)</dt><dd>Clase que procesa los mensajes SOAP antes o después del método de negocio.</dd>
+    <dt>JAXB</dt><dd>Librería que convierte objetos Java en XML y XML en objetos Java.</dd>
+    <dt>JNDI</dt><dd>Servicio de nombres de Java; aquí se usa para obtener el pool de conexiones que configura Tomcat.</dd>
+    <dt>Metro</dt><dd>Implementación de Jakarta XML Web Services usada en los dos servicios.</dd>
+    <dt>Namespace</dt><dd>URI que distingue elementos con el mismo nombre de distintos vocabularios.</dd>
+    <dt>portType</dt><dd>Interfaz abstracta de un servicio en el WSDL: sus operaciones y mensajes.</dd>
+    <dt>QName</dt><dd>Nombre calificado: espacio de nombres más nombre local.</dd>
+    <dt>SOAP</dt><dd>Protocolo de mensajería en XML formado por Envelope, Header y Body.</dd>
+    <dt>SOAPAction</dt><dd>Encabezado HTTP obligatorio en SOAP 1.1 que puede indicar la operación; aquí va vacío.</dd>
+    <dt>Token</dt><dd>Cadena aleatoria que el servidor entrega al autenticar y que el cliente reenvía en cada llamada en lugar de la clave.</dd>
+    <dt>UDDI</dt><dd>Especificación de directorio de servicios con páginas blancas, amarillas y verdes.</dd>
+    <dt>Válido</dt><dd>XML bien formado que además cumple un esquema.</dd>
+    <dt>WAR</dt><dd>Archivo empaquetado de una aplicación web Java.</dd>
+    <dt>WSDL</dt><dd>Documento XML que describe un servicio web: tipos, mensajes, operaciones, protocolo y dirección.</dd>
+    <dt>XSD</dt><dd>Lenguaje para definir la estructura y los valores permitidos de un documento XML.</dd>
+    <dt>XXE</dt><dd>Ataque que usa entidades externas de un DOCTYPE para leer archivos del servidor.</dd>
+    <dt>zeep</dt><dd>Librería de Python que genera un cliente SOAP a partir de un WSDL.</dd>
+</dl>
+
+</main>
+
+<footer id="pie">
+    Instituto Tecnológico de Iguala. Programación Cliente Servidor, Unidad 5: Servicios Web XML.
+</footer>
+
+</body>
+</html>
