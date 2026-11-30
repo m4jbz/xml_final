@@ -1,5 +1,5 @@
 {
-  "catalogoWsdl": "http://192.168.1.65:8080/servicio-catalogo/ServicioCatalogoUDDI?wsdl",
+  "catalogoWsdl": "/servicio-catalogo/ServicioCatalogoUDDI?wsdl",
   "categoria": "Control Escolar",
   "servicio": "ServicioGestionTecNM"
 }

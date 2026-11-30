@@ -9,15 +9,20 @@ import java.net.http.HttpResponse;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import jakarta.annotation.Resource;
 import jakarta.jws.WebMethod;
 import jakarta.jws.WebParam;
 import jakarta.jws.WebResult;
 import jakarta.jws.WebService;
 import jakarta.jws.soap.SOAPBinding;
+import jakarta.xml.ws.WebServiceContext;
+import jakarta.xml.ws.handler.MessageContext;
 
+import mx.tecnm.catalogo.modelo.PaginaVerde;
 import mx.tecnm.catalogo.modelo.ServicioRegistrado;
 
 /**
@@ -40,6 +45,9 @@ public class ServicioCatalogoUDDI {
 
     private final RepositorioCatalogo repositorio = new RepositorioCatalogo();
 
+    @Resource
+    private WebServiceContext contexto;
+
     @WebMethod(operationName = "ListarCategorias")
     @WebResult(name = "categoria")
     public List<String> listarCategorias() throws ErrorCatalogo {
@@ -58,7 +66,9 @@ public class ServicioCatalogoUDDI {
             throw new ErrorCatalogo("CATEGORIA_VACIA", "Indique la categoría a buscar.");
         }
         try {
-            return repositorio.buscarPorCategoria(categoria);
+            List<ServicioRegistrado> lista = repositorio.buscarPorCategoria(categoria);
+            lista.forEach(this::ajustarHost);
+            return lista;
         } catch (SQLException e) {
             throw errorInterno(e);
         }
@@ -69,7 +79,7 @@ public class ServicioCatalogoUDDI {
     public ServicioRegistrado obtenerDetalleServicio(@WebParam(name = "nombreServicio") String nombreServicio)
             throws ErrorCatalogo {
         try {
-            return repositorio.detalle(nombreServicio).orElseThrow(() -> noEncontrado(nombreServicio));
+            return ajustarHost(repositorio.detalle(nombreServicio).orElseThrow(() -> noEncontrado(nombreServicio)));
         } catch (SQLException e) {
             throw errorInterno(e);
         }
@@ -88,13 +98,88 @@ public class ServicioCatalogoUDDI {
         if (version == null || version.isBlank()) {
             throw new ErrorCatalogo("VERSION_VACIA", "Indique la versión del servicio.");
         }
-        URI uri = validarUrl(urlWsdl);
+        String guardar = urlWsdl == null ? "" : urlWsdl.trim();
+        URI uri;
+        if (guardar.startsWith("/")) {
+            // Ruta relativa: el servicio vive en este mismo Tomcat y se guarda sin host ni puerto.
+            String autoridad = autoridadPeticion();
+            if (autoridad == null) {
+                throw new ErrorCatalogo("URL_INVALIDA", "No se pudo determinar el host de la petición.");
+            }
+            uri = validarUrl("http://" + autoridad + guardar);
+        } else {
+            uri = validarUrl(guardar);
+            guardar = uri.toString();
+        }
         verificarWsdl(uri);
         try {
-            return repositorio.actualizarEndpoint(nombreServicio, uri.toString(), version.trim())
-                    .orElseThrow(() -> noEncontrado(nombreServicio));
+            return ajustarHost(repositorio.actualizarEndpoint(nombreServicio, guardar, version.trim())
+                    .orElseThrow(() -> noEncontrado(nombreServicio)));
         } catch (SQLException e) {
             throw errorInterno(e);
+        }
+    }
+
+    /**
+     * Las páginas verdes de los servicios de este mismo Tomcat se guardan como ruta relativa
+     * (/servicio-gestion/...?wsdl) para no depender de la IP ni del puerto. Al responder se completan con
+     * el host y puerto que el cliente usó para llegar al catálogo (cabecera Host). En las URL absolutas
+     * con host localhost solo se sustituye el host, para que un equipo de la LAN pueda alcanzarlas.
+     */
+    private ServicioRegistrado ajustarHost(ServicioRegistrado servicio) {
+        String autoridad = autoridadPeticion();
+        if (autoridad != null) {
+            for (PaginaVerde v : servicio.paginaVerde) {
+                v.urlWsdl = v.urlWsdl.startsWith("/")
+                        ? "http://" + autoridad + v.urlWsdl
+                        : conHost(v.urlWsdl, hostDe(autoridad));
+            }
+        }
+        return servicio;
+    }
+
+    private static String hostDe(String autoridad) {
+        try {
+            return URI.create("http://" + autoridad).getHost();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** Valor de la cabecera Host (host y puerto) de la petición en curso. */
+    private String autoridadPeticion() {
+        if (contexto == null) {
+            return null;
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, List<String>> cabeceras =
+                (Map<String, List<String>>) contexto.getMessageContext().get(MessageContext.HTTP_REQUEST_HEADERS);
+        if (cabeceras == null) {
+            return null;
+        }
+        for (Map.Entry<String, List<String>> e : cabeceras.entrySet()) {
+            if ("host".equalsIgnoreCase(e.getKey()) && e.getValue() != null && !e.getValue().isEmpty()) {
+                String valor = e.getValue().get(0).trim();
+                return hostDe(valor) == null ? null : valor;
+            }
+        }
+        return null;
+    }
+
+    private static String conHost(String url, String host) {
+        if (host == null) {
+            return url;
+        }
+        try {
+            URI u = new URI(url);
+            String actual = u.getHost();
+            if (!"localhost".equalsIgnoreCase(actual) && !"127.0.0.1".equals(actual)) {
+                return url;
+            }
+            return new URI(u.getScheme(), u.getUserInfo(), host, u.getPort(), u.getPath(), u.getQuery(),
+                    u.getFragment()).toString();
+        } catch (URISyntaxException e) {
+            return url;
         }
     }
 

@@ -271,6 +271,8 @@ document.querySelectorAll("[role=tab]").forEach(t => t.addEventListener("click",
 
 (async () => {
   config = await (await fetch("config.json", { cache: "no-store" })).json();
+  // Una ruta relativa se resuelve contra el host desde el que se abrió la página, sea cual sea su IP.
+  config.catalogoWsdl = new URL(config.catalogoWsdl, location.href).href;
   pintarSesion();
   try {
     await descubrir();

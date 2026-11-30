@@ -376,7 +376,7 @@
 
 <p>Un <b>WSDL</b> (Web Services Description Language) es un documento XML que describe un servicio web completo: qué operaciones tiene, qué datos recibe y devuelve cada una, con qué protocolo se invoca y en qué dirección está. Es el contrato entre el servidor y los clientes. Con solo el WSDL, una herramienta como zeep (Python) o SoapUI puede invocar el servicio sin ver su código.</p>
 
-<p>Metro genera el WSDL a partir del código Java y lo publica en <code>http://192.168.1.65:8080/servicio-gestion/ServicioGestionTecNM?wsdl</code>. Un WSDL 1.1 tiene cinco secciones, que se leen de lo abstracto a lo concreto:</p>
+<p>Metro genera el WSDL a partir del código Java y lo publica en <code>http://localhost:8080/servicio-gestion/ServicioGestionTecNM?wsdl</code>. Un WSDL 1.1 tiene cinco secciones, que se leen de lo abstracto a lo concreto:</p>
 
 <table>
     <tr><th>Sección</th><th>Pregunta que responde</th><th>Analogía</th></tr>
@@ -392,7 +392,7 @@
 <pre><code>&lt;types&gt;
   &lt;xsd:schema&gt;
     &lt;xsd:import namespace="http://tecnm.mx/servicios/gestion"
-                schemaLocation="http://192.168.1.65:8080/servicio-gestion/ServicioGestionTecNM?xsd=1"/&gt;
+                schemaLocation="http://localhost:8080/servicio-gestion/ServicioGestionTecNM?xsd=1"/&gt;
   &lt;/xsd:schema&gt;
 &lt;/types&gt;</code></pre>
 <p>Fragmento de ese esquema (<code>?xsd=1</code>) para la operación de reinscripción:</p>
@@ -463,7 +463,7 @@
 <h4>service</h4>
 <pre><code>&lt;service name="ServicioGestionTecNM"&gt;
   &lt;port name="ServicioGestionTecNMPort" binding="tns:ServicioGestionTecNMPortBinding"&gt;
-    &lt;soap:address location="http://192.168.1.65:8080/servicio-gestion/ServicioGestionTecNM"/&gt;
+    &lt;soap:address location="http://localhost:8080/servicio-gestion/ServicioGestionTecNM"/&gt;
   &lt;/port&gt;
 &lt;/service&gt;</code></pre>
 <p>La dirección física (el <b>endpoint</b>) a la que se envían los <code>POST</code>. Metro la escribe con la dirección con la que se pidió el WSDL; si se pide por otra IP o puerto, el <code>location</code> cambia en consecuencia.</p>
@@ -558,19 +558,26 @@
 <figcaption>Paso 1: el cliente pregunta al catálogo dónde está el servicio. Paso 2: descarga el WSDL de la URL recibida. Paso 3: invoca las operaciones en el endpoint que declara ese WSDL. Ambos servicios usan la misma base de datos.</figcaption>
 </figure>
 
-<p>Direcciones con la configuración actual (IP de la máquina <code>192.168.1.65</code>):</p>
+<p>Direcciones vistas desde la propia máquina. Desde otro equipo de la LAN se cambia <code>localhost</code> por la IP del servidor:</p>
 <div class="tabla-ancha">
 <table>
     <tr><th>Recurso</th><th>URL</th></tr>
-    <tr><td>WSDL del catálogo</td><td><code>http://192.168.1.65:8080/servicio-catalogo/ServicioCatalogoUDDI?wsdl</code></td></tr>
-    <tr><td>WSDL de gestión</td><td><code>http://192.168.1.65:8080/servicio-gestion/ServicioGestionTecNM?wsdl</code></td></tr>
-    <tr><td>Endpoint de gestión</td><td><code>http://192.168.1.65:8080/servicio-gestion/ServicioGestionTecNM</code></td></tr>
-    <tr><td>Cliente web</td><td><code>http://192.168.1.65:8080/cliente-escolar/</code></td></tr>
+    <tr><td>WSDL del catálogo</td><td><code>http://localhost:8080/servicio-catalogo/ServicioCatalogoUDDI?wsdl</code></td></tr>
+    <tr><td>WSDL de gestión</td><td><code>http://localhost:8080/servicio-gestion/ServicioGestionTecNM?wsdl</code></td></tr>
+    <tr><td>Endpoint de gestión</td><td><code>http://localhost:8080/servicio-gestion/ServicioGestionTecNM</code></td></tr>
+    <tr><td>Cliente web</td><td><code>http://localhost:8080/cliente-escolar/</code></td></tr>
     <tr><td>PostgreSQL</td><td><code>localhost:5432</code>, base <code>tecnm</code>, usuario <code>tecnm_app</code></td></tr>
 </table>
 </div>
 
-<p>La única dirección escrita en los clientes es la del catálogo (en sus <code>config.json</code>). La dirección del servicio de gestión se obtiene siempre del catálogo.</p>
+<p>La única dirección escrita en los clientes es la del catálogo (en sus <code>config.json</code>). La dirección del servicio de gestión se obtiene siempre del catálogo. Ninguna depende de la IP de la red:</p>
+<ul>
+    <li>El cliente web usa la ruta relativa <code>/servicio-catalogo/ServicioCatalogoUDDI?wsdl</code>, que el navegador completa con el host desde el que se abrió la página.</li>
+    <li>Las páginas verdes de los servicios del mismo Tomcat se guardan como ruta relativa. Al responder, el catálogo les antepone el host y el puerto que el cliente usó para llegar (cabecera <code>Host</code> de la petición HTTP). En una URL absoluta con host <code>localhost</code>, por ejemplo la de la segunda instancia, solo sustituye el host.</li>
+    <li>El <code>soap:address</code> de cada WSDL lo genera Metro con ese mismo host.</li>
+    <li>El cliente de Python necesita la URL completa del catálogo. En otro equipo, o si cambia el puerto, se indica en su <code>config.json</code> o en la variable <code>TECNM_CATALOGO_WSDL</code>.</li>
+    <li>En SoapUI, todas las peticiones usan la propiedad de proyecto <code>servidor</code> (pestaña Custom Properties del proyecto); basta con cambiar su valor.</li>
+</ul>
 
 <!-- ================================================================== -->
 <h2 id="carpetas">4. Estructura de carpetas</h2>
@@ -980,7 +987,7 @@ total           = 2000 + costoExtra - descuentoBeca + suma(adeudos sin pagar)</c
   &lt;/paginasAmarillas&gt;
   &lt;paginaVerde&gt;
     &lt;bindingKey&gt;uddi:...&lt;/bindingKey&gt;
-    &lt;urlWsdl&gt;http://192.168.1.65:8080/servicio-gestion/ServicioGestionTecNM?wsdl&lt;/urlWsdl&gt;
+    &lt;urlWsdl&gt;http://localhost:8080/servicio-gestion/ServicioGestionTecNM?wsdl&lt;/urlWsdl&gt;
     &lt;version&gt;1.0&lt;/version&gt;
     &lt;activo&gt;true&lt;/activo&gt;
     &lt;fechaRegistro&gt;...&lt;/fechaRegistro&gt;
@@ -1014,11 +1021,11 @@ total           = 2000 + costoExtra - descuentoBeca + suma(adeudos sin pagar)</c
 
 <p>Ambos clientes siguen el mismo procedimiento. Solo conocen tres datos, en su <code>config.json</code>:</p>
 <pre><code>{
-  "catalogoWsdl": "http://192.168.1.65:8080/servicio-catalogo/ServicioCatalogoUDDI?wsdl",
+  "catalogoWsdl": "/servicio-catalogo/ServicioCatalogoUDDI?wsdl",
   "categoria": "Control Escolar",
   "servicio": "ServicioGestionTecNM"
 }</code></pre>
-<p>(El cliente de Python usa la categoría <code>"Finanzas"</code>.)</p>
+<p>(El cliente de Python usa la categoría <code>"Finanzas"</code> y la URL completa <code>http://localhost:8080/servicio-catalogo/ServicioCatalogoUDDI?wsdl</code>.)</p>
 
 <ol>
     <li>Descargar el WSDL del catálogo y leer de su <code>&lt;soap:address&gt;</code> el endpoint del catálogo.</li>
@@ -1121,8 +1128,8 @@ print(comprobante.desglose.total)   # Decimal('1400.00')</code></pre>
 <pre><code>docker start postgres
 docker exec -i postgres psql -U postgres -d postgres -v clave_app='LA_CLAVE' &lt; db/01_base.sql
 docker exec -i postgres psql -U tecnm_app -d tecnm &lt; db/02_esquema.sql
-docker exec -i postgres psql -U tecnm_app -d tecnm -v host=192.168.1.65 &lt; db/03_datos.sql</code></pre>
-<p><code>host</code> es la IP con la que los clientes llegan a Tomcat; con ella se escriben las URL de las páginas verdes. Si la IP de la máquina cambia, hay que actualizar esas filas y los dos <code>config.json</code>.</p>
+docker exec -i postgres psql -U tecnm_app -d tecnm &lt; db/03_datos.sql</code></pre>
+<p>Las páginas verdes se cargan como rutas relativas (<code>/servicio-gestion/ServicioGestionTecNM?wsdl</code>). El catálogo les añade el host y el puerto de cada petición, así que cambiar la IP de la máquina o el puerto de Tomcat no requiere tocar la base ni el cliente web.</p>
 
 <h3>Tomcat</h3>
 <pre><code>cp servicio-gestion/target/servicio-gestion.war \
@@ -1153,7 +1160,7 @@ tail -f /home/marco/Downloads/apache-tomcat-11.0.29/logs/catalina.out</code></pr
 
 <h3>Prueba con curl</h3>
 <p>Para ver el protocolo sin ningún cliente, se puede enviar un sobre escrito a mano:</p>
-<pre><code>curl -s http://192.168.1.65:8080/servicio-gestion/ServicioGestionTecNM \
+<pre><code>curl -s http://localhost:8080/servicio-gestion/ServicioGestionTecNM \
   -H 'Content-Type: text/xml; charset=utf-8' -H 'SOAPAction: ""' \
   -d '&lt;soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
                         xmlns:tns="http://tecnm.mx/servicios/gestion"&gt;

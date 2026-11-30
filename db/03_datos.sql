@@ -1,6 +1,6 @@
 -- Ejecutar como tecnm_app sobre la base "tecnm".
--- "host" es la IP o nombre con el que los clientes llegan a Tomcat; se usa en las páginas verdes:
---   psql -U tecnm_app -d tecnm -v host=192.168.1.65 -f 03_datos.sql
+-- Las páginas verdes se guardan como ruta relativa; el catálogo les añade el host y puerto de cada petición.
+--   psql -U tecnm_app -d tecnm -f 03_datos.sql
 
 -- =====================================================================
 -- Control escolar
@@ -130,6 +130,6 @@ INSERT INTO uddi.binding_template (service_key, url_wsdl, version, activo)
 SELECT service_key, b.url, '1.0', true
 FROM uddi.business_service
 JOIN (VALUES
-        ('ServicioGestionTecNM', 'http://' || :'host' || ':8080/servicio-gestion/ServicioGestionTecNM?wsdl'),
-        ('ServicioCatalogoUDDI', 'http://' || :'host' || ':8080/servicio-catalogo/ServicioCatalogoUDDI?wsdl')
+        ('ServicioGestionTecNM', '/servicio-gestion/ServicioGestionTecNM?wsdl'),
+        ('ServicioCatalogoUDDI', '/servicio-catalogo/ServicioCatalogoUDDI?wsdl')
      ) AS b (nombre, url) USING (nombre);
